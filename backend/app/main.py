@@ -6,7 +6,7 @@ import uvicorn
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from .core.config import *
-from .ai_manager.model_slots import ModelSlotUpdate
+from .ai_manager.model_slots import ModelSlotUpdate, ModelSlotRegistry
 
 app = FastAPI(
     title="STAR DEVELOPER AI",
@@ -29,12 +29,15 @@ app.add_middleware(
 async def initialize_ai_providers():
     from .router.router import AIRouter
     from .providers.factory import configure_ai_router
-    from .ai_manager.model_slots import ModelSlotRegistry
+    from .providers.slot_factory import configure_model_slots
 
     ai_router = AIRouter()
     await configure_ai_router(ai_router)
+    registry = ModelSlotRegistry()
+    slot_status = await configure_model_slots(ai_router, registry)
     app.state.ai_router = ai_router
-    app.state.model_slot_registry = ModelSlotRegistry()
+    app.state.model_slot_registry = registry
+    app.state.model_slot_status = slot_status
 
 
 def require_model_admin(x_admin_token: str | None = Header(default=None)):
@@ -55,7 +58,11 @@ async def list_model_slots(x_admin_token: str | None = Header(default=None)):
     registry = getattr(app.state, "model_slot_registry", None)
     if registry is None:
         raise HTTPException(status_code=503, detail="Model-slot registry is not initialized")
-    return {"total_slots": 50, "slots": registry.list_slots()}
+    return {
+        "total_slots": 50,
+        "slots": registry.list_slots(),
+        "runtime": getattr(app.state, "model_slot_status", {"registered": [], "skipped": []}),
+    }
 
 
 @app.patch("/api/v1/model-slots/{slot_id}")
@@ -70,7 +77,10 @@ async def update_model_slot(
         raise HTTPException(status_code=503, detail="Model-slot registry is not initialized")
     try:
         updated = registry.update_slot(slot_id, payload.model_dump(exclude_unset=True))
-        return {"slot": updated}
+        return {
+            "slot": updated,
+            "note": "Restart the backend to apply provider changes to the live router.",
+        }
     except KeyError:
         raise HTTPException(status_code=404, detail="Unknown model slot")
     except ValueError as exc:
