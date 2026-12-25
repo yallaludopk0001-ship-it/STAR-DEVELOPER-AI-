@@ -51,14 +51,15 @@ Provide:
 Keep it concise and practical. Return as JSON format."""
         
         # Generate using AI
-        project_structure = self._generate_with_ai(prompt)
+        project_structure = self._generate_with_ai(prompt, technology=technology)
         
         return project_structure
     
     def _generate_with_ai(
         self, 
         prompt: str,
-        model_name: Optional[str] = None
+        model_name: Optional[str] = None,
+        technology: str = "python",
     ) -> Dict[str, Any]:
         """Generate code using AI model."""
         # Select appropriate model based on task
