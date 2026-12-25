@@ -1,6 +1,10 @@
 package com.stardeveloperai.app
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -32,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var scroll: ScrollView
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private val chatHistory = mutableListOf<JSONObject>()
+    private var latestProjectFiles: JSONObject? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,7 +79,19 @@ class MainActivity : Activity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(actionButton("✦  Generate code", "میرے لیے ایک نیا کوڈ پروجیکٹ بنائیں"), LinearLayout.LayoutParams(0, dp(42), 1f))
         actions.addView(actionButton("⌘  Fix a bug", "مجھے کوڈ کی غلطی تلاش کرکے درست کرنے میں مدد دیں"), LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
-        root.addView(actions)
+        root.addView(actions, margin(bottom = 8))
+
+        val toolScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toolsRow.addView(toolButton("▣  Project Builder") { showProjectBuilder() })
+        toolsRow.addView(toolButton("⚒  Bug Fixer") { showBugFixer() })
+        toolsRow.addView(toolButton("◈  AI Agents") { showAgents() })
+        toolsRow.addView(toolButton("✧  Project Memory") { showMemory() })
+        toolsRow.addView(toolButton("⇩  Export ZIP") { exportProject() })
+        toolScroll.addView(toolsRow)
+        root.addView(toolScroll, margin(bottom = 8))
 
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -198,6 +215,181 @@ class MainActivity : Activity() {
             prompt.setText(value)
             prompt.setSelection(prompt.text.length)
             prompt.requestFocus()
+        }
+    }
+
+
+    private fun toolButton(label: String, action: () -> Unit): Button = Button(this).apply {
+        text = label
+        textSize = 11f
+        isAllCaps = false
+        setTextColor(Color.rgb(220, 229, 248))
+        background = rounded(panel, 12)
+        setPadding(dp(8), 0, dp(8), 0)
+        layoutParams = LinearLayout.LayoutParams(-2, dp(42)).apply { rightMargin = dp(7) }
+        setOnClickListener { action() }
+    }
+
+    private fun inputDialog(title: String, hint: String, onSubmit: (String) -> Unit) {
+        val field = EditText(this).apply {
+            this.hint = hint
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minLines = 3
+            maxLines = 7
+            background = rounded(panel, 12)
+        }
+        val wrap = LinearLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(field, LinearLayout.LayoutParams(-1, -2))
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(wrap)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue") { _, _ ->
+                val value = field.text.toString().trim()
+                if (value.isNotEmpty()) onSubmit(value)
+            }.show()
+    }
+
+    private fun apiPost(path: String, body: JSONObject, onSuccess: (JSONObject) -> Unit) {
+        networkExecutor.execute {
+            try {
+                val base = BuildConfig.BACKEND_BASE_URL.removeSuffix("/")
+                val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 180000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+                val status = conn.responseCode
+                val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+                val raw = stream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (status !in 200..299) throw IllegalStateException("HTTP $status: $raw")
+                val result = JSONObject(raw)
+                runOnUiThread { onSuccess(result) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Request failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    addMessage("assistant", "Backend error: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun showProjectBuilder() {
+        inputDialog("AI Project Builder", "مثلاً: Python میں expense tracker بنائیں") { description ->
+            Toast.makeText(this, "Project generate ہو رہا ہے…", Toast.LENGTH_SHORT).show()
+            apiPost("/api/v1/projects/generate", JSONObject()
+                .put("description", description).put("language", "python")
+                .put("project_id", "star-project")) { result ->
+                val files = result.optJSONObject("files")
+                if (files == null || files.length() == 0) {
+                    addMessage("assistant", "AI نے project files واپس نہیں کیں۔")
+                    return@apiPost
+                }
+                latestProjectFiles = files
+                val names = files.keys().asSequence().toList().joinToString("\n")
+                addMessage("assistant", "Project تیار ہے! ${files.length()} فائلیں:\n$names\n\nZIP بنانے کے لیے Export ZIP دبائیں۔")
+                Toast.makeText(this, "Project generated successfully", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun showBugFixer() {
+        inputDialog("AI Bug Fixer", "اپنا کوڈ اور error message یہاں لکھیں…") { input ->
+            val split = input.split("\\nERROR:\\n", limit = 2)
+            val code = split[0]
+            val error = if (split.size > 1) split[1] else "Please review and fix any bugs in this code."
+            apiPost("/api/v1/code/fix", JSONObject()
+                .put("language", "python").put("code", code).put("error", error)) { result ->
+                addMessage("assistant", "Corrected code:\n" + result.optString("corrected_code"))
+            }
+        }
+    }
+
+    private fun showAgents() {
+        inputDialog("Multi-Agent Workspace", "ایجنٹس کو کون سا کام کرنا ہے؟") { task ->
+            apiPost("/api/v1/agents/run", JSONObject().put("task", task)) { result ->
+                val agents = result.optJSONArray("agents") ?: JSONArray()
+                val report = (0 until agents.length()).joinToString("\n\n") { i ->
+                    val item = agents.getJSONObject(i)
+                    "【${item.optString("role")}】\n${item.optString("result")}"
+                }
+                addMessage("assistant", report)
+            }
+        }
+    }
+
+    private fun showMemory() {
+        val field = EditText(this).apply {
+            hint = "اس project کے لیے یاد رکھنے والی بات لکھیں…"
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            minLines = 3
+        }
+        AlertDialog.Builder(this).setTitle("Project Memory")
+            .setMessage("Project ID: star-project")
+            .setView(field)
+            .setNegativeButton("Close", null)
+            .setPositiveButton("Save note") { _, _ ->
+                val note = field.text.toString().trim()
+                if (note.isNotEmpty()) apiPost("/api/v1/memory",
+                    JSONObject().put("project_id", "star-project").put("note", note)) {
+                    Toast.makeText(this, "Memory note saved", Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
+
+    private fun exportProject() {
+        val files = latestProjectFiles
+        if (files == null || files.length() == 0) {
+            Toast.makeText(this, "پہلے Project Builder سے project بنائیں۔", Toast.LENGTH_LONG).show()
+            return
+        }
+        apiPost("/api/v1/projects/export", JSONObject()
+            .put("project_name", "star-project").put("files", files)) { result ->
+            // JSON endpoints return JSON; ZIP export is downloaded as binary below.
+            downloadProjectZip(files)
+        }
+    }
+
+    private fun downloadProjectZip(files: JSONObject) {
+        networkExecutor.execute {
+            try {
+                val base = BuildConfig.BACKEND_BASE_URL.removeSuffix("/")
+                val conn = (URL("$base/api/v1/projects/export").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 120000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                conn.outputStream.use {
+                    it.write(JSONObject().put("project_name", "star-project").put("files", files)
+                        .toString().toByteArray(StandardCharsets.UTF_8))
+                }
+                if (conn.responseCode !in 200..299) throw IllegalStateException("ZIP export HTTP ${conn.responseCode}")
+                val bytes = conn.inputStream.use { it.readBytes() }
+                conn.disconnect()
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, "star-project.zip")
+                    put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Could not create download file")
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("Could not save ZIP")
+                runOnUiThread {
+                    Toast.makeText(this, "ZIP محفوظ: Downloads/star-project.zip", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Export failed: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
         }
     }
 
