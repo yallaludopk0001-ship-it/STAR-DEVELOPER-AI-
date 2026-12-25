@@ -43,21 +43,31 @@ jobs:
             fi
           done
 
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/star-developer-ai.jks"
-          test -s "$RUNNER_TEMP/star-developer-ai.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/star-developer-ai.jks"
+          KEY_INFO="$RUNNER_TEMP/key-info.txt"
+          KEYTOOL_ERROR="$RUNNER_TEMP/keytool-error.txt"
 
-          keytool -list -v \
-            -keystore "$RUNNER_TEMP/star-developer-ai.jks" \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -alias "$KEY_ALIAS" > "$RUNNER_TEMP/key-info.txt"
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid Base64."
+            exit 1
+          fi
+          if [ ! -s "$KEYSTORE_FILE" ]; then
+            echo "::error::Decoded keystore file is empty."
+            exit 1
+          fi
 
-          if ! grep -q 'PrivateKeyEntry' "$RUNNER_TEMP/key-info.txt"; then
+          if ! keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > "$KEY_INFO" 2> "$KEYTOOL_ERROR"; then
+            echo "::error::Keystore verification failed. Check the keystore password, alias, and uploaded keystore file."
+            cat "$KEYTOOL_ERROR"
+            exit 1
+          fi
+
+          if ! grep -q 'PrivateKeyEntry' "$KEY_INFO"; then
             echo "::error::Alias does not contain a PrivateKeyEntry."
             exit 1
           fi
 
-          ACTUAL_SHA256="$(sed -n 's/^[[:space:]]*SHA256: //p' "$RUNNER_TEMP/key-info.txt" | head -n 1)"
-
+          ACTUAL_SHA256="$(sed -n 's/^[[:space:]]*SHA256: //p' "$KEY_INFO" | head -n 1)"
           echo "SUCCESS: Keystore restored and PrivateKeyEntry verified."
           echo "Current SHA256 fingerprint: $ACTUAL_SHA256"
-          rm -f "$RUNNER_TEMP/star-developer-ai.jks" "$RUNNER_TEMP/key-info.txt"
+          rm -f "$KEYSTORE_FILE" "$KEY_INFO" "$KEYTOOL_ERROR"
