@@ -121,6 +121,89 @@ async def chat(payload: ChatRequest):
         raise HTTPException(status_code=502, detail={"message": "All available AI providers failed", "provider_details": metadata or {}})
     return {"response": response, "provider": provider, "metadata": metadata or {}}
 
+@app.post("/api/v1/images/analyze")
+async def analyze_image(
+    file: UploadFile = File(...),
+    question: str = Form(default="Describe this image and identify important details."),
+):
+    """Analyze an uploaded image with a configured vision-capable model."""
+    import base64
+
+    content_type = (file.content_type or "").lower()
+    if content_type not in {"image/jpeg", "image/png", "image/webp", "image/gif"}:
+        raise HTTPException(status_code=415, detail="Only JPEG, PNG, WEBP and GIF images are supported")
+    raw = await file.read(5 * 1024 * 1024 + 1)
+    await file.close()
+    if not raw:
+        raise HTTPException(status_code=400, detail="The selected image is empty")
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image must be 5 MB or smaller")
+
+    ai_router = getattr(app.state, "ai_router", None)
+    if ai_router is None or not ai_router.providers:
+        raise HTTPException(status_code=503, detail="No AI providers are configured")
+
+    encoded = base64.b64encode(raw).decode("ascii")
+    data_url = f"data:{content_type};base64,{encoded}"
+    errors = []
+    for provider_name, provider in ai_router.providers.items():
+        models = ai_router.model_pool.get(provider_name, [])
+        vision_models = [
+            model.get("name") if isinstance(model, dict) else getattr(model, "name", None)
+            for model in models
+            if (model.get("is_vision", False) if isinstance(model, dict) else getattr(model, "is_vision", False))
+        ]
+        if not vision_models or not provider.is_healthy:
+            continue
+        model_name = next((name for name in vision_models if name), None)
+        if not model_name:
+            continue
+        if provider_name.lower() == "anthropic":
+            image_block = {
+                "type": "image",
+                "source": {"type": "base64", "media_type": content_type, "data": encoded},
+            }
+        else:
+            image_block = {
+                "type": "image_url",
+                "image_url": {"url": data_url},
+            }
+        messages = [
+            {"role": "system", "content": "You are a careful visual analyst. Describe only what is visible; state uncertainty and do not infer sensitive traits."},
+            {"role": "user", "content": [
+                {"type": "text", "text": question[:2000]},
+                image_block,
+            ]},
+        ]
+        try:
+            response, metadata = await run_in_threadpool(
+                provider.generate_response,
+                model_name=model_name,
+                messages=messages,
+                max_tokens=2048,
+            )
+            if response:
+                return {
+                    "success": True,
+                    "filename": file.filename,
+                    "provider": provider_name,
+                    "model": model_name,
+                    "analysis": response,
+                }
+            errors.append(f"{provider_name}: empty response")
+        except Exception as exc:
+            errors.append(f"{provider_name}: {str(exc)[:300]}")
+
+    raise HTTPException(
+        status_code=503 if not errors else 502,
+        detail={
+            "message": "No configured vision-capable model could analyze this image",
+            "provider_errors": errors[:5],
+            "hint": "Configure a vision-capable model (for example, an OpenAI vision model or Claude vision model).",
+        },
+    )
+
+
 @app.get("/health")
 async def health_check():
     return {"status": "healthy", "service": "STAR DEVELOPER AI", "version": "0.1.0"}
