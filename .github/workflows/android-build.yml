@@ -22,27 +22,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify Android project files
+        run: |
+          if [ ! -f android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.properties ]; then
+            echo "::error::Android Gradle project is missing. Expected android/gradlew and android/gradle/wrapper/gradle-wrapper.properties in the repository."
+            echo "The current repository tree contains no android/ directory. Add/commit the Android project before an APK can be built."
+            exit 1
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # GitHub-hosted Ubuntu runners already include Android command-line tools.
-      # Avoid android-actions/setup-android here: it tries to install the retired
-      # SDK "tools" package, which makes sdkmanager fail before the build starts.
+      # Use the SDK already installed on GitHub-hosted Ubuntu runners.
+      # The retired SDK "tools" package must not be installed.
       - name: Configure preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
-          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
-          else
-            find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f -print
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 4 -type f -name sdkmanager | head -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::Android sdkmanager was not found in the preinstalled SDK."
             exit 1
           fi
+          "$SDKMANAGER" --version
 
       - name: Install Android SDK 35
         run: |
