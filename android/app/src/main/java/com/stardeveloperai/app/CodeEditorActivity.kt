@@ -103,7 +103,7 @@ class CodeEditorActivity : Activity() {
         setTextColor(Color.WHITE)
         setHintTextColor(Color.GRAY)
         textSize = 13f
-        singleLine = true
+        setSingleLine(true)
         setPadding(dp(12), dp(8), dp(12), dp(8))
         background = rounded(panel, 10)
     }
