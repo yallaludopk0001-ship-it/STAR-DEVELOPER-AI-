@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.speech.RecognizerIntent
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -41,6 +42,7 @@ class MainActivity : Activity() {
     private var latestProjectFiles: JSONObject? = null
     private var currentConversationId = "chat-" + System.currentTimeMillis()
     private val filePickerRequest = 7301
+    private val voiceRequest = 7302
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,6 +118,17 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         composer.addView(prompt, LinearLayout.LayoutParams(0, -2, 1f))
+        val voice = Button(this).apply {
+            text = "🎙"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(48, 64, 96), 14)
+            setPadding(0, 0, 0, 0)
+            minWidth = dp(44)
+            minHeight = dp(46)
+            setOnClickListener { startVoiceInput() }
+        }
+        composer.addView(voice, LinearLayout.LayoutParams(dp(44), dp(46)).apply { rightMargin = dp(6) })
         val send = Button(this).apply {
             text = "➤"
             textSize = 18f
@@ -372,6 +385,26 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == filePickerRequest && resultCode == Activity.RESULT_OK) {
             data?.data?.let { analyzeSelectedFile(it) }
+        } else if (requestCode == voiceRequest && resultCode == Activity.RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                val existing = prompt.text.toString()
+                val combined = if (existing.isBlank()) spoken else "$existing $spoken"
+                prompt.setText(combined)
+                prompt.setSelection(prompt.text.length)
+            }
+        }
+    }
+
+    private fun startVoiceInput() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "بول کر اپنا سوال بتائیں")
+            }
+            startActivityForResult(intent, voiceRequest)
+        } catch (_: Exception) {
+            Toast.makeText(this, "اس فون میں Voice Input دستیاب نہیں۔", Toast.LENGTH_LONG).show()
         }
     }
 
