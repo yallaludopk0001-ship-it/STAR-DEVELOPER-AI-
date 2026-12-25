@@ -7,44 +7,35 @@ interface CodeGeneration {
   language: string
   code: string
   generated_at: string
+  provider: string
+  model: string
 }
 
 const CodingAssistant: React.FC = () => {
   const [generations, setGenerations] = useState<CodeGeneration[]>([])
   const [currentPrompt, setCurrentPrompt] = useState('')
   const [selectedLanguage, setSelectedLanguage] = useState<'python' | 'javascript' | 'typescript' | 'java' | 'html' | 'css'>('python')
+  const [selectedProvider, setSelectedProvider] = useState<'openai' | 'anthropic' | 'google' | 'deepseek' | 'mistral' | 'cohere' | 'xai' | 'qwen'>('openai')
+  const [selectedModel, setSelectedModel] = useState('gpt-3.5-turbo')
   const [isGenerating, setIsGenerating] = useState(false)
 
   // Fetch generation history
   useEffect(() => {
     const loadGenerations = async () => {
       try {
-        // In a real app, would fetch from backend
-        // For now, generate some sample data
-        const sampleGenerations: CodeGeneration[] = [
-          {
-            id: '1',
-            prompt: 'Create a todo list app',
-            language: 'python',
-            code: '# Todo list app\nimport tkinter as tk\n\ndef main():\n    root = tk.Tk()\n    root.title(\"Todo List\")\n    root.geometry(\"400x400\")\n    \n    tasks = []\n    \n    def add_task():\n        task = task_entry.get()\n        if task:\n            tasks.append(task)\n            task_entry.delete(0, tk.END)\n            update_task_list()\n    \n    def update_task_list():\n        for task in tasks:\n            label = tk.Label(root, text=task)\n            label.pack()\n    \n    label = tk.Label(root, text=\"Enter a task:\")\n    label.pack()\n    task_entry = tk.Entry(root)\n    task_entry.pack()\n    btn = tk.Button(root, text=\"Add Task\", command=add_task)\n    btn.pack()\n    root.mainloop()\n',
-            generated_at: new Date(Date.now() - 86400000).toISOString()
-          },
-          {
-            id: '2',
-            prompt: 'Create a responsive website header',
-            language: 'html',
-            code: '<header>\n  <nav>\n    <ul>\n      <li><a href=\"/\">Home</a></li>\n      <li><a href=\"/about\">About</a></li>\n    </ul>\n  </nav>\n</header>',
-            generated_at: new Date(Date.now() - 172800000).toISOString()
-          }
-        ]
-        setGenerations(sampleGenerations)
+        const response = await axios.get('/api/generate-code', {
+          baseURL: 'http://127.0.0.1:8000',
+          params: { language: selectedLanguage, provider: selectedProvider },
+          withCredentials: true
+        })
+        setGenerations(response.data.generations || [])
       } catch (error) {
         console.error('Failed to load generations:', error)
       }
     }
 
     loadGenerations()
-  }, [])
+  }, [selectedLanguage, selectedProvider])
 
   // Generate code
   const generateCode = async () => {
@@ -58,7 +49,9 @@ const CodingAssistant: React.FC = () => {
         prompt: currentPrompt,
         language: selectedLanguage,
         code: '// Generating code...',
-        generated_at: new Date().toISOString()
+        generated_at: new Date().toISOString(),
+        provider: selectedProvider,
+        model: selectedModel
       }
     ])
 
@@ -68,6 +61,8 @@ const CodingAssistant: React.FC = () => {
         {
           description: currentPrompt,
           language: selectedLanguage,
+          provider: selectedProvider,
+          model: selectedModel,
         },
         {
           baseURL: 'http://127.0.0.1:8000',
@@ -80,7 +75,7 @@ const CodingAssistant: React.FC = () => {
         const last = prev.length - 1
         return [
           ...prev.slice(0, last),
-          { ...prev[last], code: response.data.code || 'No code generated', generated_at: new Date().toISOString() }
+          { ...prev[last], code: response.data.code || 'No code generated', generated_at: new Date().toISOString(), provider: selectedProvider, model: selectedModel }
         ]
       })
     } catch (error) {
@@ -89,7 +84,7 @@ const CodingAssistant: React.FC = () => {
         const last = prev.length - 1
         return [
           ...prev.slice(0, last),
-          { ...prev[last], code: 'Error: ' + (error.response?.data || error.message), generated_at: new Date().toISOString() }
+          { ...prev[last], code: 'Error: ' + (error.response?.data || error.message), generated_at: new Date().toISOString(), provider: selectedProvider, model: selectedModel }
         ]
       })
     } finally {
@@ -110,7 +105,7 @@ const CodingAssistant: React.FC = () => {
         <label>Language:</label>
         <select
           value={selectedLanguage}
-          onChange={(e) => setSelectedLanguage(e.target as HTMLSelectElement).value as string>
+          onChange={(e) => setSelectedLanguage(e.target.value as string)}
         >
           <option value="python">Python</option>
           <option value="javascript">JavaScript</option>
@@ -118,6 +113,35 @@ const CodingAssistant: React.FC = () => {
           <option value="java">Java</option>
           <option value="html">HTML</option>
           <option value="css">CSS</option>
+        </select>
+      </div>
+
+      {/* Provider Selection */}
+      <div className="provider-selector">
+        <label>Provider:</label>
+        <select
+          value={selectedProvider}
+          onChange={(e) => setSelectedProvider(e.target.value as string)}
+        >
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="google">Google AI</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="mistral">Mistral AI</option>
+          <option value="cohere">Cohere</option>
+          <option value="xai">xAI</option>
+          <option value="qwen">Qwen</option>
+        </select>
+      </div>
+
+      {/* Model Selection */}
+      <div className="model-selector">
+        <label>Model:</label>
+        <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value as string)}>
+          <option value="gpt-3.5-turbo">gpt-3.5-turbo</option>
+          <option value="gpt-4">gpt-4</option>
+          <option value="claude-3-haiku-20240307">claude-3-haiku-20240307</option>
+          <option value="gemini-pro">gemini-pro</option>
         </select>
       </div>
 
@@ -145,7 +169,7 @@ const CodingAssistant: React.FC = () => {
         {generations.map((gen) => (
           <div key={gen.id} className="generation-card" style={{ marginBottom: '16px', padding: '16px', border: '1px solid #e2e8f0', borderRadius: 8 }}>
             <div className="generation-header">
-              <span>{gen.language}</span>
+              <span>{gen.language} - {gen.provider}</span>
               <span>{new Date(gen.generated_at).toLocaleDateString()}</span>
             </div>
             <div className="prompt-text"><strong>Prompt:</strong> {gen.prompt}</div>

@@ -1,27 +1,34 @@
 import React, { useState, useEffect } from 'react'
+import { BrowserRouter as Router, Routes, Route, Link, useNavigate } from 'react-router-dom'
 import '@fontsource/open-sans'
 import '@fontsource/roboto'
-import './index.css'
-import Sidebar from './components/Sidebar'
-import DashboardLayout from './components/DashboardLayout'
+import 'antd/dist/antd.css'
+import 'lucide-react/css/antd.css'
+import axios from 'axios'
+import '@fontsource/open-sans'
+import '@fontsource/roboto'
+import AppBody from './components/DashboardLayout'
 import HomeDashboard from './pages/HomeDashboard'
 import AIChat from './pages/AIChat'
 import CodingAssistant from './pages/CodingAssistant'
-import ProviderManager from './pages/ProviderManager'
+import ProjectManager from './pages/ProjectManager'
 import FileExplorer from './pages/FileExplorer'
+import ProviderManager from './pages/ProviderManager'
+import ModelManager from './pages/ModelManager'
 import UsageAnalytics from './pages/UsageAnalytics'
+import Authentication from './pages/Authentication'
 import AdminSettings from './pages/AdminSettings'
 
 const App: React.FC = () => {
-  const [view, setView] = useState<'home' | 'dashboard'>('dashboard')
   const [userAuthenticated, setUserAuthenticated] = useState<boolean>(false)
-  const [currentPage, setCurrentPage] = useState<'home' | 'ai-chat' | 'coding' | 'projects' | 'files' | 'providers' | 'models' | 'build' | 'analytics' | 'admin'>('home')
+  const navigate = useNavigate()
 
   // Check authentication status
   useEffect(() => {
     const token = localStorage.getItem('authToken')
     if (token) {
       setUserAuthenticated(true)
+      navigate('/home')
     }
   }, [])
 
@@ -29,93 +36,62 @@ const App: React.FC = () => {
     const token = 'mock-jwt-token'
     localStorage.setItem('authToken', token)
     setUserAuthenticated(true)
-    setView('dashboard')
-    setCurrentPage('home')
+    navigate('/home')
   }
 
   const logout = () => {
     localStorage.removeItem('authToken')
     setUserAuthenticated(false)
-    setView('home')
-    setCurrentPage('home')
+    navigate('/')
   }
-
-  // Page navigation
-  const navigate = (page: string) => {
-    setCurrentPage(page)
-  }
-
-  // Page rendering based on current view and page
-  let pageContent: React.ReactNode
 
   if (!userAuthenticated) {
-    pageContent = (
-      <div className="home-screen">
-        <h1>STAR DEVELOPER AI</h1>
-        <p>AI-Powered Software Development Platform</p>
-        <div className="home-features">
-          <div className="feature-card">
-            <h3>🤖 AI Projects</h3>
-            <p>Generate software from natural language</p>
-          </div>
-          <div className="feature-card">
-            <h3>📱 Android Apps</h3>
-            <p>Build and generate APK/AAB files</p>
-          </div>
-          <div className="feature-card">
-            <h3>🌐 Web Apps</h3>
-            <p>Create responsive websites</p>
-          </div>
+    return (
+      <div className="auth-screen">
+        <div className="auth-card">
+          <h2>STAR DEVELOPER AI</h2>
+          <p>AI-Powered Software Development Platform</p>
+          <button onClick={login} className="btn-primary">
+            Sign In
+          </button>
         </div>
-        <button onClick={() => setView('dashboard')} className="btn-primary">
-          Get Started
-        </button>
       </div>
-    )
-  } else {
-    // Dashboard view with sidebar and page content
-    const pageMap: Record<string, React.ReactNode> = {
-      home: <HomeDashboard />,
-      ai-chat: <AIChat />,
-      coding: <CodingAssistant />,
-      projects: <div><h3>Projects Management</h3><p>Project management features coming soon</p></div>,
-      files: <FileExplorer />,
-      providers: <ProviderManager />,
-      models: <div><h3>AI Model Manager</h3><p>Model management features coming soon</p></div>,
-      build: <div><h3>Build Console</h3><p>Build console features coming soon</p></div>,
-      analytics: <UsageAnalytics />,
-      admin: <AdminSettings />,
-    }
-
-    pageContent = (
-      <DashboardLayout
-        currentView={view}
-        setView={setView}
-        logout={logout}
-      >
-        <Sidebar />
-        <div className="main-content">
-          {pageMap[currentPage]}
-        </div>
-      </DashboardLayout>
     )
   }
 
   return (
-    <div className="app">
-      {userAuthenticated ? null : (
-        <div className="auth-screen">
-          <div className="auth-card">
-            <h2>STAR DEVELOPER AI</h2>
-            <p>AI-Powered Software Development Platform</p>
-            <button onClick={login} className="btn-primary">Sign In</button>
-          </div>
-        </div>
-      )}
-      {userAuthenticated ? (
-        <div>{pageContent}</div>
-      )}
-    </div>
+    <Router>
+      <div className="app">
+        <nav className="navbar">
+          <Link to="/home" className="nav-link">Home</Link>
+          <Link to="/ai-chat" className="nav-link">AI Chat</Link>
+          <Link to="/coding" className="nav-link">Coding Assistant</Link>
+          <Link to="/projects" className="nav-link">Projects</Link>
+          <Link to="/files" className="nav-link">File Explorer</Link>
+          <Link to="/providers" className="nav-link">Providers</Link>
+          <Link to="/models" className="nav-link">Models</Link>
+          <Link to="/build" className="nav-link">Build Console</Link>
+          <Link to="/analytics" className="nav-link">Analytics</Link>
+          <Link to="/admin" className="nav-link">Admin</Link>
+          <button onClick={logout} className="nav-logout">Logout</button>
+        </nav>
+
+        <main className="main-content">
+          <Routes>
+            <Route path="/home" element={<HomeDashboard />} />
+            <Route path="/ai-chat" element={<AIChat />} />
+            <Route path="/coding" element={<CodingAssistant />} />
+            <Route path="/projects" element={<ProjectManager />} />
+            <Route path="/files" element={<FileExplorer />} />
+            <Route path="/providers" element={<ProviderManager />} />
+            <Route path="/models" element={<ModelManager />} />
+            <Route path="/build" element={<div><h3>Build Console</h3><p>Build console features</p></div>} />
+            <Route path="/analytics" element={<UsageAnalytics />} />
+            <Route path="/admin" element={<AdminSettings />} />
+          </Routes>
+        </main>
+      </div>
+    </Router>
   )
 }
 

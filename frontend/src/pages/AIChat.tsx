@@ -8,6 +8,16 @@ interface ChatMessage {
   created_at: string
 }
 
+interface AIResponse {
+  code: string
+  usage?: {
+    prompt_tokens: number
+    completion_tokens: number
+    total_tokens: number
+  }
+  model: string
+}
+
 const AIChat: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [currentMessage, setCurrentMessage] = useState('')
@@ -18,8 +28,6 @@ const AIChat: React.FC = () => {
 
   // Fetch available models for the selected provider
   useEffect(() => {
-    // In a real app, would fetch models from backend
-    // For now, set default models based on provider
     const modelMap: Record<string, string> = {
       openai: 'gpt-3.5-turbo',
       anthropic: 'claude-3-haiku-20240307',
@@ -46,6 +54,8 @@ const AIChat: React.FC = () => {
         {
           description: currentMessage,
           language: 'python',
+          provider: selectedProvider,
+          model: selectedModel,
         },
         {
           baseURL: 'http://127.0.0.1:8000',
@@ -53,9 +63,10 @@ const AIChat: React.FC = () => {
         }
       )
 
-      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: response.data.code || 'No code generated', created_at: new Date().toISOString() }])
-    } catch (error) {
-      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: 'Error: ' + (error.response?.data || error.message), created_at: new Date().toISOString() }])
+      const data = response.data as AIResponse
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: data.code || 'No code generated', created_at: new Date().toISOString() }])
+    } catch (error: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'assistant', content: 'Error: ' + (error.response?.data?.detail || error.message), created_at: new Date().toISOString() }])
     } finally {
       setIsGenerating(false)
       setCurrentMessage('')
@@ -71,7 +82,7 @@ const AIChat: React.FC = () => {
         <label>Provider:</label>
         <select
           value={selectedProvider}
-          onChange={(e) => setSelectedProvider(e.target as HTMLSelectElement).value as string}
+          onChange={(e) => setSelectedProvider(e.target.value as string)}
         >
           <option value="openai">OpenAI</option>
           <option value="anthropic">Anthropic</option>
@@ -87,7 +98,7 @@ const AIChat: React.FC = () => {
       {/* Model Selection */}
       <div className="model-selector">
         <label>Model:</label>
-        <select value={selectedModel} onChange={(e) => setSelectedModel(e.target as HTMLSelectElement).value as string}>
+        <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value as string)}>
           <option value="gpt-3.5-turbo">gpt-3.5-turbo</option>
           <option value="gpt-4">gpt-4</option>
           <option value="claude-3-haiku-20240307">claude-3-haiku-20240307</option>
