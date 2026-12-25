@@ -113,6 +113,7 @@ class MainActivity : Activity() {
         val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         toolsRow.addView(toolButton("▣  Project Builder") { showProjectBuilder() })
         toolsRow.addView(toolButton("⌨  AI Code Editor") { startActivity(Intent(this, CodeEditorActivity::class.java)) })
+        toolsRow.addView(toolButton("▣  File Manager") { startActivity(Intent(this, ProjectFilesActivity::class.java)) })
         toolsRow.addView(toolButton("⚒  Bug Fixer") { showBugFixer() })
         toolsRow.addView(toolButton("◈  AI Agents") { showAgents() })
         toolsRow.addView(toolButton("✧  Project Memory") { showMemory() })
@@ -217,8 +218,7 @@ class MainActivity : Activity() {
         })
         row.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         val status = TextView(this).apply {
-            text = "●  READY"
-            textSize = 11f            setTextColor(Color.rgb(89, 220, 156))
+            text = "●  READY"            textSize = 11f            setTextColor(Color.rgb(89, 220, 156))
             background = rounded(Color.rgb(20, 55, 53), 30)
             setPadding(dp(10), dp(7), dp(10), dp(7))
         }
@@ -437,8 +437,7 @@ class MainActivity : Activity() {
         }
         startActivityForResult(intent, imagePickerRequest)
     }
-    private fun analyzeSelectedImage(uri: Uri) {
-        val question = prompt.text.toString().trim().ifBlank { "اس تصویر میں کیا نظر آ رہا ہے؟ تفصیل سے بتائیں۔" }
+    private fun analyzeSelectedImage(uri: Uri) {        val question = prompt.text.toString().trim().ifBlank { "اس تصویر میں کیا نظر آ رہا ہے؟ تفصیل سے بتائیں۔" }
         networkExecutor.execute {
             try {
                 val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -657,8 +656,7 @@ class MainActivity : Activity() {
                 }
                 latestAssistantResponse = report
                 addMessage("assistant", report)            }
-        }
-    }
+        }    }
 
     private fun showMemory() {
         val field = EditText(this).apply {
