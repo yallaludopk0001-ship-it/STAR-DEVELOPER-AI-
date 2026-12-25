@@ -62,7 +62,7 @@ class ProjectTerminalActivity : Activity() {
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             typeface = Typeface.MONOSPACE
-            singleLine = true
+            setSingleLine(true)
             setBackground(rounded(panel, 10))
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
