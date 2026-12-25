@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val stableKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+val stableKeystoreFile = stableKeystorePath?.takeIf { it.isNotBlank() }?.let { file(it) }
+val stableSigningAvailable =
+    stableKeystoreFile?.isFile == true &&
+    !System.getenv("ANDROID_KEYSTORE_PASSWORD").isNullOrBlank() &&
+    !System.getenv("ANDROID_KEY_ALIAS").isNullOrBlank() &&
+    !System.getenv("ANDROID_KEY_PASSWORD").isNullOrBlank()
+
 android {
     namespace = "com.stardeveloperai.app"
     compileSdk = 35
@@ -15,11 +23,10 @@ android {
         versionName = "1.0"
     }
 
-    signingConfigs {
-        create("stable") {
-            val storePath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (!storePath.isNullOrBlank()) {
-                storeFile = file(storePath)
+    if (stableSigningAvailable) {
+        signingConfigs {
+            create("stable") {
+                storeFile = stableKeystoreFile
                 storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("ANDROID_KEY_ALIAS")
                 keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
@@ -29,8 +36,10 @@ android {
 
     buildTypes {
         getByName("debug") {
-            // A persistent keystore keeps the APK signature identical across CI runners.
-            signingConfig = signingConfigs.getByName("stable")
+            // Use the persistent key when configured; otherwise keep Android's default debug key.
+            if (stableSigningAvailable) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
         }
     }
 
