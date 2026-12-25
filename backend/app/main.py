@@ -143,15 +143,15 @@ async def chat_stream(payload: ChatRequest):
 
     def events():
         try:
-            yield "data: " + json.dumps({"provider": provider_name, "model": model_name}) + "\\n\\n"
+            yield "data: " + json.dumps({"provider": provider_name, "model": model_name}) + "\n\n"
             for piece in stream_method(model_name=model_name, messages=messages, max_tokens=payload.max_tokens):
                 if piece:
-                    yield "data: " + json.dumps({"delta": piece}, ensure_ascii=False) + "\\n\\n"
+                    yield "data: " + json.dumps({"delta": piece}, ensure_ascii=False) + "\n\n"
             provider.reset_error_count()
-            yield "data: " + json.dumps({"done": True}) + "\\n\\n"
+            yield "data: " + json.dumps({"done": True}) + "\n\n"
         except Exception as exc:
             provider._handle_error(exc)
-            yield "data: " + json.dumps({"error": str(exc)[:500]}, ensure_ascii=False) + "\\n\\n"
+            yield "data: " + json.dumps({"error": str(exc)[:500]}, ensure_ascii=False) + "\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
