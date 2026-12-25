@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.egg/
+venv/
+env/
+.venv/
+envlib/
+
+# Environment variables
+.env
+*.env*
+
+# IDE
+.vscode/
+.idea/
+*.tsvs
+*.css.map
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+*.so
+
+# Android
+/local/.gradle/
+/.gradle/
+/build/
+
+# OS
+.DS_Store
+*.swp
+```
