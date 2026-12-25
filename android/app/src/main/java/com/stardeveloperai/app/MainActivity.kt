@@ -439,6 +439,7 @@ class MainActivity : Activity() {
     }
 
     private fun analyzeSelectedImage(uri: Uri) {
+        val question = prompt.text.toString().trim().ifBlank { "اس تصویر میں کیا نظر آ رہا ہے؟ تفصیل سے بتائیں۔" }
         networkExecutor.execute {
             try {
                 val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -455,7 +456,6 @@ class MainActivity : Activity() {
                 }
                 conn.outputStream.use { output ->
                     fun write(value: String) { output.write(value.toByteArray(StandardCharsets.UTF_8)) }
-                    val question = prompt.text.toString().trim().ifBlank { "اس تصویر میں کیا نظر آ رہا ہے؟ تفصیل سے بتائیں۔" }
                     write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"question\"\r\n\r\n" + question + "\r\n")
                     write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name.replace("\"", "") + "\"\r\nContent-Type: " + mime + "\r\n\r\n")
                     contentResolver.openInputStream(uri)?.use { input ->
