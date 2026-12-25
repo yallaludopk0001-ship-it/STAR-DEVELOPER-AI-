@@ -114,6 +114,7 @@ class MainActivity : Activity() {
         toolsRow.addView(toolButton("▣  Project Builder") { showProjectBuilder() })
         toolsRow.addView(toolButton("⌨  AI Code Editor") { startActivity(Intent(this, CodeEditorActivity::class.java)) })
         toolsRow.addView(toolButton("▣  File Manager") { startActivity(Intent(this, ProjectFilesActivity::class.java)) })
+        toolsRow.addView(toolButton(">_  Terminal") { startActivity(Intent(this, ProjectTerminalActivity::class.java)) })
         toolsRow.addView(toolButton("⚒  Bug Fixer") { showBugFixer() })
         toolsRow.addView(toolButton("◈  AI Agents") { showAgents() })
         toolsRow.addView(toolButton("✧  Project Memory") { showMemory() })
