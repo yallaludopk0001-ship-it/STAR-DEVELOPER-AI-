@@ -15,7 +15,10 @@ android {
     namespace = "com.stardeveloperai.app"
     compileSdk = 35
 
+    buildFeatures { buildConfig = true }
+
     defaultConfig {
+        buildConfigField("String", "BACKEND_BASE_URL", "\\\"" + (System.getenv("STAR_BACKEND_URL") ?: "http://10.0.2.2:8000") + "\\\"")
         applicationId = "com.stardeveloperai.app"
         minSdk = 23
         targetSdk = 35
