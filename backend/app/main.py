@@ -6,6 +6,7 @@ import uvicorn
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from .core.config import *
+from .ai_manager.model_slots import ModelSlotUpdate
 
 app = FastAPI(
     title="STAR DEVELOPER AI",
@@ -48,7 +49,7 @@ def require_model_admin(x_admin_token: str | None = Header(default=None)):
         raise HTTPException(status_code=401, detail="Invalid administrator token")
 
 
-@app.get("/api/v1/model-slots", dependencies=[])
+@app.get("/api/v1/model-slots")
 async def list_model_slots(x_admin_token: str | None = Header(default=None)):
     require_model_admin(x_admin_token)
     registry = getattr(app.state, "model_slot_registry", None)
@@ -60,7 +61,7 @@ async def list_model_slots(x_admin_token: str | None = Header(default=None)):
 @app.patch("/api/v1/model-slots/{slot_id}")
 async def update_model_slot(
     slot_id: str,
-    payload: "ModelSlotUpdate",
+    payload: ModelSlotUpdate,
     x_admin_token: str | None = Header(default=None),
 ):
     require_model_admin(x_admin_token)
@@ -78,24 +79,12 @@ async def update_model_slot(
 
 @app.get("/health")
 async def health_check():
-    return {
-        "status": "healthy",
-        "service": "STAR DEVELOPER AI",
-        "version": "0.1.0",
-    }
+    return {"status": "healthy", "service": "STAR DEVELOPER AI", "version": "0.1.0"}
 
 
 @app.get("/")
 async def root():
-    return {
-        "message": "STAR DEVELOPER AI",
-        "version": "0.1.0",
-        "documentation": "/api/docs",
-    }
-
-
-# Import after app creation to keep the registry module independent of FastAPI.
-from .ai_manager.model_slots import ModelSlotUpdate
+    return {"message": "STAR DEVELOPER AI", "version": "0.1.0", "documentation": "/api/docs"}
 
 
 if __name__ == "__main__":
