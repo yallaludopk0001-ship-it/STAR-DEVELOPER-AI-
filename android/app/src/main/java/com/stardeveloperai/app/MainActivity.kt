@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private var currentConversationId = "chat-" + System.currentTimeMillis()
     private val filePickerRequest = 7301
     private val voiceRequest = 7302
+    private val imagePickerRequest = 7303
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
     private var latestAssistantResponse = ""
@@ -116,6 +117,7 @@ class MainActivity : Activity() {
         toolsRow.addView(toolButton("✧  Project Memory") { showMemory() })
         toolsRow.addView(toolButton("◷  Chat History") { showChatHistory() })
         toolsRow.addView(toolButton("▤  File Analyzer") { chooseFileToAnalyze() })
+        toolsRow.addView(toolButton("▧  Analyze Image") { chooseImageToAnalyze() })
         toolsRow.addView(toolButton("⇩  Export ZIP") { exportProject() })
         toolScroll.addView(toolsRow)
         root.addView(toolScroll, margin(bottom = 8))
@@ -415,6 +417,8 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == filePickerRequest && resultCode == Activity.RESULT_OK) {
             data?.data?.let { analyzeSelectedFile(it) }
+        } else if (requestCode == imagePickerRequest && resultCode == Activity.RESULT_OK) {
+            data?.data?.let { analyzeSelectedImage(it) }
         } else if (requestCode == voiceRequest && resultCode == Activity.RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (spoken.isNotBlank()) {
@@ -422,6 +426,64 @@ class MainActivity : Activity() {
                 val combined = if (existing.isBlank()) spoken else "$existing $spoken"
                 prompt.setText(combined)
                 prompt.setSelection(prompt.text.length)
+            }
+        }
+    }
+
+    private fun chooseImageToAnalyze() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        startActivityForResult(intent, imagePickerRequest)
+    }
+
+    private fun analyzeSelectedImage(uri: Uri) {
+        networkExecutor.execute {
+            try {
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else "image"
+                } ?: "image"
+                val mime = contentResolver.getType(uri) ?: "image/jpeg"
+                val boundary = "----STARIMAGE" + System.currentTimeMillis()
+                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/images/analyze").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 180000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+                }
+                conn.outputStream.use { output ->
+                    fun write(value: String) { output.write(value.toByteArray(StandardCharsets.UTF_8)) }
+                    val question = prompt.text.toString().trim().ifBlank { "اس تصویر میں کیا نظر آ رہا ہے؟ تفصیل سے بتائیں۔" }
+                    write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"question\"\r\n\r\n" + question + "\r\n")
+                    write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name.replace("\"", "") + "\"\r\nContent-Type: " + mime + "\r\n\r\n")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 5 * 1024 * 1024) throw IllegalArgumentException("تصویر 5 MB یا اس سے چھوٹی ہونی چاہیے۔")
+                            output.write(buffer, 0, count)
+                        }
+                    } ?: throw IllegalStateException("تصویر نہیں کھل سکی۔")
+                    write("\r\n--" + boundary + "--\r\n")
+                }
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP " + code + ": " + raw)
+                val result = JSONObject(raw)
+                val answer = "تصویر کا تجزیہ (" + name + ") — " + result.optString("provider") + "\n\n" + result.optString("analysis")
+                runOnUiThread {
+                    latestAssistantResponse = answer
+                    addMessage("assistant", answer)
+                    prompt.text.clear()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Image analysis failed: " + e.message, Toast.LENGTH_LONG).show() }
             }
         }
     }
