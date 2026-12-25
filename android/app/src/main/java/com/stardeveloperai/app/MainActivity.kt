@@ -3,6 +3,8 @@ package com.stardeveloperai.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.os.Bundle
@@ -37,6 +39,8 @@ class MainActivity : Activity() {
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private val chatHistory = mutableListOf<JSONObject>()
     private var latestProjectFiles: JSONObject? = null
+    private var currentConversationId = "chat-" + System.currentTimeMillis()
+    private val filePickerRequest = 7301
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,6 +93,8 @@ class MainActivity : Activity() {
         toolsRow.addView(toolButton("⚒  Bug Fixer") { showBugFixer() })
         toolsRow.addView(toolButton("◈  AI Agents") { showAgents() })
         toolsRow.addView(toolButton("✧  Project Memory") { showMemory() })
+        toolsRow.addView(toolButton("◷  Chat History") { showChatHistory() })
+        toolsRow.addView(toolButton("▤  File Analyzer") { chooseFileToAnalyze() })
         toolsRow.addView(toolButton("⇩  Export ZIP") { exportProject() })
         toolScroll.addView(toolsRow)
         root.addView(toolScroll, margin(bottom = 8))
@@ -218,6 +224,140 @@ class MainActivity : Activity() {
         }
     }
 
+
+
+    private fun saveCurrentConversation() {
+        if (chatHistory.isEmpty()) return
+        val snapshot = JSONArray()
+        chatHistory.forEach { snapshot.put(JSONObject(it.toString())) }
+        val title = chatHistory.firstOrNull { it.optString("role") == "user" }?.optString("content")?.take(80) ?: "New conversation"
+        val body = JSONObject().put("id", currentConversationId).put("title", title).put("messages", snapshot)
+        networkExecutor.execute {
+            try {
+                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "PUT"; connectTimeout = 10000; readTimeout = 20000; doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+                conn.responseCode
+                conn.disconnect()
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun showChatHistory() {
+        networkExecutor.execute {
+            try {
+                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection)
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP " + code)
+                val items = JSONObject(raw).optJSONArray("conversations") ?: JSONArray()
+                runOnUiThread {
+                    if (items.length() == 0) {
+                        AlertDialog.Builder(this).setTitle("Chat History").setMessage("ابھی کوئی محفوظ گفتگو موجود نہیں۔").setPositiveButton("OK", null).show()
+                        return@runOnUiThread
+                    }
+                    val labels = Array(items.length()) { i ->
+                        val item = items.getJSONObject(i)
+                        item.optString("title", "Conversation") + " • " + item.optString("updated_at")
+                    }
+                    AlertDialog.Builder(this).setTitle("Chat History").setItems(labels) { _, which ->
+                        loadConversation(items.getJSONObject(which).optString("id"))
+                    }.setNegativeButton("Close", null).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "History error: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun loadConversation(id: String) {
+        networkExecutor.execute {
+            try {
+                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/conversations/" + Uri.encode(id)).openConnection() as HttpURLConnection)
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP " + code)
+                val loaded = JSONObject(raw).optJSONArray("messages") ?: JSONArray()
+                runOnUiThread {
+                    chatHistory.clear()
+                    messages.removeAllViews()
+                    for (i in 0 until loaded.length()) {
+                        val msg = loaded.getJSONObject(i)
+                        val role = msg.optString("role")
+                        val content = msg.optString("content")
+                        if (role == "user" || role == "assistant") {
+                            chatHistory.add(JSONObject().put("role", role).put("content", content))
+                            addMessage(role, content)
+                        }
+                    }
+                    currentConversationId = id
+                    Toast.makeText(this, "Conversation loaded", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Could not load chat: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun chooseFileToAnalyze() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, filePickerRequest)
+    }
+
+    @Deprecated("Uses Android document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == filePickerRequest && resultCode == Activity.RESULT_OK) {
+            data?.data?.let { analyzeSelectedFile(it) }
+        }
+    }
+
+    private fun analyzeSelectedFile(uri: Uri) {
+        networkExecutor.execute {
+            try {
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else "upload.txt"
+                } ?: "upload.txt"
+                val boundary = "----STARAI" + System.currentTimeMillis()
+                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/files/analyze").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 15000; readTimeout = 180000; doOutput = true
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+                }
+                conn.outputStream.use { output ->
+                    fun write(value: String) { output.write(value.toByteArray(StandardCharsets.UTF_8)) }
+                    write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"question\"\r\n\r\nSummarize this file and identify important issues.\r\n")
+                    write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name.replace("\"", "") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 5 * 1024 * 1024) throw IllegalArgumentException("File must be 5 MB or smaller")
+                            output.write(buffer, 0, count)
+                        }
+                    } ?: throw IllegalStateException("Cannot open selected file")
+                    write("\r\n--" + boundary + "--\r\n")
+                }
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP " + code + ": " + raw)
+                val result = JSONObject(raw)
+                runOnUiThread { addMessage("assistant", "File analysis: " + name + "\n\n" + result.optString("analysis")) }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "File analysis failed: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
 
     private fun toolButton(label: String, action: () -> Unit): Button = Button(this).apply {
         text = label
@@ -423,6 +563,7 @@ class MainActivity : Activity() {
         prompt.text.clear()
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(prompt.windowToken, 0)
         chatHistory.add(JSONObject().put("role", "user").put("content", text))
+        saveCurrentConversation()
         addMessage("assistant", "STAR AI جواب تیار کر رہا ہے...")
         val requestMessages = chatHistory.map { JSONObject(it.toString()) }
         networkExecutor.execute {
@@ -447,7 +588,7 @@ class MainActivity : Activity() {
                 val answer = result.optString("response", "AI provider نے خالی جواب دیا۔")
                 val provider = result.optString("provider", "AI")
                 chatHistory.add(JSONObject().put("role", "assistant").put("content", answer))
-                runOnUiThread { addMessage("assistant", "[$provider] $answer") }
+                runOnUiThread { addMessage("assistant", "[$provider] $answer"); saveCurrentConversation() }
             } catch (error: Exception) {
                 runOnUiThread { addMessage("assistant", "Backend سے رابطہ نہیں ہو سکا: " + error.message + "\nBackend URL اور سرور کی حالت چیک کریں۔") }
             }
