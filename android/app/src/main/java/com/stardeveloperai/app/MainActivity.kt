@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -43,12 +45,28 @@ class MainActivity : Activity() {
     private var currentConversationId = "chat-" + System.currentTimeMillis()
     private val filePickerRequest = 7301
     private val voiceRequest = 7302
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
+    private var latestAssistantResponse = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.decorView.systemUiVisibility = 0
+        textToSpeech = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val engine = textToSpeech
+                val result = engine?.setLanguage(Locale("ur", "PK"))
+                ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                    result != TextToSpeech.LANG_NOT_SUPPORTED
+                if (!ttsReady) {
+                    val fallback = engine?.setLanguage(Locale.getDefault())
+                    ttsReady = fallback != TextToSpeech.LANG_MISSING_DATA &&
+                        fallback != TextToSpeech.LANG_NOT_SUPPORTED
+                }
+            }
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -79,6 +97,7 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val greeting = "السلام علیکم! میں STAR DEVELOPER AI ہوں۔ آپ کس قسم کا سافٹ ویئر یا کوڈ بنانا چاہتے ہیں؟"
         addMessage("assistant", greeting)
+        latestAssistantResponse = greeting
         chatHistory.add(JSONObject().put("role", "assistant").put("content", greeting))
 
         root.addView(sectionLabel("QUICK ACTIONS"), margin(top = 8, bottom = 8))
@@ -129,6 +148,17 @@ class MainActivity : Activity() {
             setOnClickListener { startVoiceInput() }
         }
         composer.addView(voice, LinearLayout.LayoutParams(dp(44), dp(46)).apply { rightMargin = dp(6) })
+        val speak = Button(this).apply {
+            text = "🔊"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(48, 64, 96), 14)
+            setPadding(0, 0, 0, 0)
+            minWidth = dp(44)
+            minHeight = dp(46)
+            setOnClickListener { speakLatestAnswer() }
+        }
+        composer.addView(speak, LinearLayout.LayoutParams(dp(44), dp(46)).apply { rightMargin = dp(6) })
         val send = Button(this).apply {
             text = "➤"
             textSize = 18f
@@ -396,6 +426,18 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun speakLatestAnswer() {
+        if (latestAssistantResponse.isBlank()) {
+            Toast.makeText(this, "ابھی سنانے کے لیے کوئی AI جواب موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!ttsReady || textToSpeech == null) {
+            Toast.makeText(this, "Text-to-Speech ابھی تیار نہیں۔ فون کی Speech سروس چیک کریں۔", Toast.LENGTH_LONG).show()
+            return
+        }
+        textToSpeech?.speak(latestAssistantResponse, TextToSpeech.QUEUE_FLUSH, null, "star-ai-answer")
+    }
+
     private fun startVoiceInput() {
         try {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -441,7 +483,10 @@ class MainActivity : Activity() {
                 conn.disconnect()
                 if (code !in 200..299) throw IllegalStateException("HTTP " + code + ": " + raw)
                 val result = JSONObject(raw)
-                runOnUiThread { addMessage("assistant", "File analysis: " + name + "\n\n" + result.optString("analysis")) }
+                runOnUiThread {
+                    latestAssistantResponse = "File analysis: " + name + "\n\n" + result.optString("analysis")
+                    addMessage("assistant", latestAssistantResponse)
+                }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "File analysis failed: " + e.message, Toast.LENGTH_LONG).show() }
             }
@@ -535,7 +580,8 @@ class MainActivity : Activity() {
             val error = if (split.size > 1) split[1] else "Please review and fix any bugs in this code."
             apiPost("/api/v1/code/fix", JSONObject()
                 .put("language", "python").put("code", code).put("error", error)) { result ->
-                addMessage("assistant", "Corrected code:\n" + result.optString("corrected_code"))
+                latestAssistantResponse = "Corrected code:\n" + result.optString("corrected_code")
+                addMessage("assistant", latestAssistantResponse)
             }
         }
     }
@@ -548,6 +594,7 @@ class MainActivity : Activity() {
                     val item = agents.getJSONObject(i)
                     "【${item.optString("role")}】\n${item.optString("result")}"
                 }
+                latestAssistantResponse = report
                 addMessage("assistant", report)
             }
         }
@@ -677,7 +724,11 @@ class MainActivity : Activity() {
                 val answer = result.optString("response", "AI provider نے خالی جواب دیا۔")
                 val provider = result.optString("provider", "AI")
                 chatHistory.add(JSONObject().put("role", "assistant").put("content", answer))
-                runOnUiThread { addMessage("assistant", "[$provider] $answer"); saveCurrentConversation() }
+                runOnUiThread {
+                    latestAssistantResponse = answer
+                    addMessage("assistant", "[$provider] $answer")
+                    saveCurrentConversation()
+                }
             } catch (error: Exception) {
                 runOnUiThread { addMessage("assistant", "Backend سے رابطہ نہیں ہو سکا: " + error.message + "\nBackend URL اور سرور کی حالت چیک کریں۔") }
             }
@@ -686,6 +737,9 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         networkExecutor.shutdown()
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
         super.onDestroy()
     }
     private fun rounded(color: Int, radius: Int): GradientDrawable =
