@@ -22,7 +22,7 @@ class AnthropicProvider(AIProvider):
             if model_id:
                 result.append({"name": model_id, "display_name": item.get("display_name", model_id),
                                "context_window": item.get("context_window"), "max_tokens": item.get("max_tokens"),
-                               "is_vision": "vision" in model_id.lower(), "is_reasoning": True, "is_code": "claude" in model_id.lower()})
+                               "is_vision": any(term in model_id.lower() for term in ("vision", "claude-3", "claude-sonnet-4", "claude-opus-4")), "is_reasoning": True, "is_code": "claude" in model_id.lower()})
         return result
 
     def generate_response(self, model_name: str, messages: List[Dict[str, str]], **kwargs) -> Tuple[Optional[str], Optional[Dict]]:
