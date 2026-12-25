@@ -109,7 +109,7 @@ jobs:
         if: steps.credentials.outputs.available == 'true'
         uses: docker/build-push-action@v6
         with:
-          context: ./backend
+          context: .
           file: ./backend/Dockerfile
           push: true
           tags: yallaludopk0001-ship-it/star-developer-ai-backend:latest
