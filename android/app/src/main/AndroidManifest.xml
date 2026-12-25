@@ -8,6 +8,7 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".AIWorkspaceActivity" android:exported="false" />
         <activity android:name=".CodeEditorActivity" android:exported="false" />
         <activity android:name=".ProjectFilesActivity" android:exported="false" />
         <activity android:name=".ProjectTerminalActivity" android:exported="false" />
