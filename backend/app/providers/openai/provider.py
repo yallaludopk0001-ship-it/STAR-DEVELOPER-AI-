@@ -25,7 +25,7 @@ class OpenAIProvider(AIProvider):
             models.append({
                 "name": model_id, "display_name": model_id,
                 "context_window": item.get("context_window"), "max_tokens": item.get("max_tokens"),
-                "is_vision": any(term in lowered for term in ("vision", "4o")),
+                "is_vision": any(term in lowered for term in ("vision", "4o", "4.1", "4.5")),
                 "is_reasoning": any(term in lowered for term in ("o1", "o3", "reason")),
                 "is_code": any(term in lowered for term in ("code", "coder")),
             })
