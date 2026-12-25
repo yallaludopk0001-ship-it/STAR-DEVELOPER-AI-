@@ -158,7 +158,7 @@ async def analyze_image(
         model_name = next((name for name in vision_models if name), None)
         if not model_name:
             continue
-        if provider_name.lower() == "anthropic":
+        if provider.__class__.__name__ == "AnthropicProvider":
             image_block = {
                 "type": "image",
                 "source": {"type": "base64", "media_type": content_type, "data": encoded},
