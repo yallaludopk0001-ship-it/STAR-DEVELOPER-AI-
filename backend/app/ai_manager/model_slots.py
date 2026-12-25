@@ -21,6 +21,8 @@ DEFAULT_STORAGE = Path(__file__).resolve().parents[2] / "data" / "model_slots.js
 _STORAGE_PATH = Path(os.getenv("STAR_MODEL_SLOTS_FILE", str(DEFAULT_STORAGE)))
 _LOCK = threading.RLock()
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{1,127}$")
+_PROVIDER_NAME = re.compile(r"^[a-z][a-z0-9_-]{1,79}$")
+_RESERVED_PROVIDERS = {"openai", "anthropic", "deepseek"}
 
 
 class ModelSlotUpdate(BaseModel):
@@ -36,6 +38,13 @@ class ModelSlotUpdate(BaseModel):
     api_key_env: Optional[str] = Field(default=None, min_length=2, max_length=128)
     enabled: Optional[bool] = None
     max_tokens: Optional[int] = Field(default=None, ge=1, le=200000)
+
+    @field_validator("provider")
+    @classmethod
+    def validate_provider_name(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and (not _PROVIDER_NAME.fullmatch(value) or value in _RESERVED_PROVIDERS):
+            raise ValueError("provider must be a unique lowercase provider slug, not a built-in provider name")
+        return value
 
     @field_validator("api_key_env")
     @classmethod
