@@ -58,7 +58,7 @@ class AnthropicProvider(AIProvider):
         payload = {"model": model_name, "messages": converted,
                    "max_tokens": kwargs.get("max_tokens", 4096), "stream": True}
         if system_parts:
-            payload["system"] = "\\n\\n".join(system_parts)
+            payload["system"] = "\n\n".join(system_parts)
         with requests.post(f"{self.base_url}/v1/messages", headers=self.headers, json=payload,
                            timeout=kwargs.get("timeout", 180), stream=True) as response:
             if response.status_code == 429:
