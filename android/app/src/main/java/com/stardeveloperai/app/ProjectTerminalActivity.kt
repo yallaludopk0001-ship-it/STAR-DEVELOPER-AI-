@@ -1,0 +1,182 @@
+package com.stardeveloperai.app
+
+import android.app.Activity
+import android.os.Bundle
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.io.File
+
+class ProjectTerminalActivity : Activity() {
+    private val bg = Color.rgb(8, 12, 22)
+    private val panel = Color.rgb(18, 27, 43)
+    private val green = Color.rgb(100, 230, 150)
+    private lateinit var output: TextView
+    private lateinit var command: EditText
+    private lateinit var rootDir: File
+    private var currentDir: File? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        rootDir = File(filesDir, "STARProjects").apply { if (!exists()) mkdirs() }
+        currentDir = rootDir
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            setBackgroundColor(bg)
+        }
+        root.addView(TextView(this).apply {
+            text = "STAR PROJECT TERMINAL"
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        root.addView(TextView(this).apply {
+            text = "محفوظ ٹرمینل • صرف STARProjects فولڈر"
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, dp(5), 0, dp(12))
+        })
+        val scroll = ScrollView(this).apply {
+            setBackground(rounded(panel, 12))
+            isFillViewport = true
+        }
+        output = TextView(this).apply {
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+            setTextColor(green)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            text = "STAR Terminal v1.0\nType help to see available commands.\n\n"
+        }
+        scroll.addView(output)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        command = EditText(this).apply {
+            hint = "command لکھیں..."
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            typeface = Typeface.MONOSPACE
+            singleLine = true
+            setBackground(rounded(panel, 10))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        root.addView(command, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(Button(this).apply {
+            text = "RUN"
+            setTextColor(Color.WHITE)
+            setBackground(rounded(Color.rgb(45, 105, 75), 10))
+            setOnClickListener { runCommand() }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        buttons.addView(Button(this).apply {
+            text = "CLEAR"
+            setTextColor(Color.WHITE)
+            setBackground(rounded(Color.rgb(48, 61, 85), 10))
+            setOnClickListener { output.text = ""; appendLine("Terminal cleared.") }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
+        root.addView(buttons, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        setContentView(root)
+        appendLine("Working directory: /STARProjects")
+    }
+
+    private fun runCommand() {
+        val raw = command.text.toString().trim()
+        command.text.clear()
+        if (raw.isBlank()) return
+        appendLine("\n$ ${currentDir?.name ?: "STARProjects"} > $raw")
+        try {
+            val parts = raw.split(Regex("\\s+"))
+            val args = parts.drop(1)
+            when (parts[0].lowercase()) {
+                "help" -> appendLine("help                 Show commands\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nclear                Clear screen\n\nOnly STARProjects is accessible; no system shell is executed.")
+                "pwd" -> {
+                    val relative = currentDir!!.relativeTo(rootDir).path
+                    appendLine("/STARProjects" + if (relative.isBlank()) "" else "/$relative")
+                }
+                "ls" -> {
+                    val files = currentDir!!.listFiles()?.sortedBy { it.name.lowercase() } ?: emptyList()
+                    if (files.isEmpty()) appendLine("(empty)") else files.forEach {
+                        appendLine((if (it.isDirectory) "[DIR] " else "[FILE] ") + it.name)
+                    }
+                }
+                "tree" -> showTree(rootDir, "")
+                "cd" -> {
+                    val target = args.firstOrNull() ?: ""
+                    val next = if (target == "..") currentDir!!.parentFile ?: rootDir else resolve(target)
+                    if (next.isDirectory && isInside(next)) {
+                        currentDir = next
+                        appendLine("Now in: /STARProjects/" + next.relativeTo(rootDir).path)
+                    } else appendLine("Folder not found or access denied.")
+                }
+                "cat" -> {
+                    val file = args.firstOrNull()?.let { resolve(it) }
+                    if (file == null || !file.isFile || !isInside(file)) appendLine("File not found or access denied.")
+                    else if (file.length() > 256 * 1024) appendLine("File too large (256 KB limit).")
+                    else appendLine(file.readText().take(20000))
+                }
+                "mkdir" -> createEntry(args.firstOrNull(), true)
+                "touch" -> createEntry(args.firstOrNull(), false)
+                "rm" -> {
+                    val target = args.firstOrNull()?.let { resolve(it) }
+                    if (target == null || !isInside(target) || target == rootDir || !target.exists()) appendLine("Target not found or access denied.")
+                    else if (target.isDirectory && target.listFiles()?.isNotEmpty() == true) appendLine("Folder is not empty.")
+                    else { target.delete(); appendLine("Deleted: " + target.name) }
+                }
+                "clear" -> output.text = ""
+                else -> appendLine("Unknown command. Type help.")
+            }
+        } catch (e: Exception) {
+            appendLine("Error: " + (e.message ?: "command failed"))
+        }
+    }
+
+    private fun createEntry(name: String?, directory: Boolean) {
+        if (name.isNullOrBlank()) {
+            appendLine(if (directory) "Usage: mkdir <folder>" else "Usage: touch <file>")
+            return
+        }
+        val target = resolve(name)
+        if (!isInside(target) || target == rootDir) { appendLine("Access denied."); return }
+        if (target.exists()) { appendLine("Already exists."); return }
+        val ok = if (directory) target.mkdirs() else {
+            target.parentFile?.mkdirs()
+            target.createNewFile()
+        }
+        appendLine(if (ok) "Created: ${target.name}" else "Could not create item.")
+    }
+
+    private fun resolve(path: String): File {
+        val base = currentDir ?: rootDir
+        return File(if (path.startsWith("/")) rootDir else base, path.removePrefix("/")).canonicalFile
+    }
+
+    private fun isInside(file: File): Boolean {
+        val path = file.canonicalPath
+        return path == rootDir.canonicalPath || path.startsWith(rootDir.canonicalPath + File.separator)
+    }
+
+    private fun showTree(dir: File, indent: String) {
+        dir.listFiles()?.sortedBy { it.name.lowercase() }?.forEach { item ->
+            appendLine(indent + (if (item.isDirectory) "[+] " else " - ") + item.name)
+            if (item.isDirectory) showTree(item, indent + "  ")
+        }
+    }
+
+    private fun appendLine(value: String) {
+        output.append(value + "\n")
+        (output.parent as? ScrollView)?.post { (output.parent as ScrollView).fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}
