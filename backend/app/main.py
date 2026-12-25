@@ -4,6 +4,8 @@ import hmac
 import os
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException, UploadFile, File, Form
+from fastapi.responses import StreamingResponse
+import json
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
@@ -120,6 +122,40 @@ async def chat(payload: ChatRequest):
     if not response:
         raise HTTPException(status_code=502, detail={"message": "All available AI providers failed", "provider_details": metadata or {}})
     return {"response": response, "provider": provider, "metadata": metadata or {}}
+
+
+@app.post("/api/v1/chat/stream")
+async def chat_stream(payload: ChatRequest):
+    """Stream provider tokens to clients using Server-Sent Events."""
+    ai_router = getattr(app.state, "ai_router", None)
+    if ai_router is None or not ai_router.providers:
+        raise HTTPException(status_code=503, detail="No AI providers are configured")
+    messages = [message.model_dump() for message in payload.messages]
+    selection = ai_router.select_model(payload.task_type, payload.provider)
+    if not selection:
+        raise HTTPException(status_code=503, detail="No available model is configured")
+    provider_name, model_name = selection
+    provider = ai_router.providers[provider_name]
+    stream_method = getattr(provider, "stream_response", None)
+    if not callable(stream_method):
+        raise HTTPException(status_code=501, detail=f"Streaming is not supported by provider: {provider_name}")
+    ai_router._consume(provider_name)
+
+    def events():
+        try:
+            yield "data: " + json.dumps({"provider": provider_name, "model": model_name}) + "\\n\\n"
+            for piece in stream_method(model_name=model_name, messages=messages, max_tokens=payload.max_tokens):
+                if piece:
+                    yield "data: " + json.dumps({"delta": piece}, ensure_ascii=False) + "\\n\\n"
+            provider.reset_error_count()
+            yield "data: " + json.dumps({"done": True}) + "\\n\\n"
+        except Exception as exc:
+            provider._handle_error(exc)
+            yield "data: " + json.dumps({"error": str(exc)[:500]}, ensure_ascii=False) + "\\n\\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
 
 @app.post("/api/v1/images/analyze")
 async def analyze_image(
