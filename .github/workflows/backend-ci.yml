@@ -3,7 +3,7 @@ name: Backend CI/CD
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, fix/ai-engine-provider-routing]
   pull_request:
     branches: [master, main]
   workflow_dispatch:
