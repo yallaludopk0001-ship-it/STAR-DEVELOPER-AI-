@@ -3,7 +3,7 @@
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from core.config import *
+from .core.config import *
 
 # Create FastAPI application
 app = FastAPI(
@@ -22,6 +22,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Initialize configured AI providers at application startup.
+@app.on_event("startup")
+async def initialize_ai_providers():
+    from .router.router import AIRouter
+    from .providers.factory import configure_ai_router
+
+    ai_router = AIRouter()
+    await configure_ai_router(ai_router)
+    app.state.ai_router = ai_router
+
 
 # Health check endpoint
 @app.get("/health")
