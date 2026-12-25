@@ -9,6 +9,7 @@
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".CodeEditorActivity" android:exported="false" />
+        <activity android:name=".ProjectFilesActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
