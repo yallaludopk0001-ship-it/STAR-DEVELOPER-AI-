@@ -211,7 +211,7 @@ android {
             (project_dir / "build.gradle").write_text(build_gradle, encoding="utf-8")
             
             # Create settings.gradle
-            settings_gradle = '''include ':app''''
+            settings_gradle = "include ':app'"
             (project_dir / "settings.gradle").write_text(settings_gradle, encoding="utf-8")
             
             # Create gradle wrapper
