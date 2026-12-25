@@ -861,7 +861,7 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(if (isUser) Color.WHITE else Color.rgb(222, 230, 245))
             setTextIsSelectable(true)
-            if (text.toString().trimStart().startsWith("```") || text.contains("\\n```")) setTypeface(Typeface.MONOSPACE)
+            if (text.toString().trimStart().startsWith("```") || text.contains("\n```")) setTypeface(Typeface.MONOSPACE)
             setPadding(dp(14), dp(11), dp(14), dp(11))
             background = rounded(if (isUser) Color.rgb(48, 83, 164) else panel, 16)
         }
