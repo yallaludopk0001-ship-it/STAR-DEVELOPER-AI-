@@ -6,6 +6,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="STAR DEVELOPER AI"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
