@@ -854,7 +854,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun addMessage(role: String, text: String) {
+    private fun addMessage(role: String, text: String): TextView {
         val isUser = role == "user"
         val bubble = TextView(this).apply {
             this.text = text
@@ -881,6 +881,7 @@ class MainActivity : Activity() {
         line.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply { width = (resources.displayMetrics.widthPixels * 0.82f).toInt() })
         messages.addView(line)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        return bubble
     }
 
     private fun sendMessage() {
@@ -891,37 +892,60 @@ class MainActivity : Activity() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(prompt.windowToken, 0)
         chatHistory.add(JSONObject().put("role", "user").put("content", text))
         saveCurrentConversation()
-        addMessage("assistant", "STAR AI جواب تیار کر رہا ہے...")
+        val responseBubble = addMessage("assistant", "STAR AI جواب تیار کر رہا ہے...")
         val requestMessages = chatHistory.map { JSONObject(it.toString()) }
         networkExecutor.execute {
+            val answer = StringBuilder()
+            var provider = "AI"
             try {
                 val baseUrl = BuildConfig.BACKEND_BASE_URL.removeSuffix("/")
-                val connection = (URL("$baseUrl/api/v1/chat").openConnection() as HttpURLConnection).apply {
+                val connection = (URL("$baseUrl/api/v1/chat/stream").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
-                    readTimeout = 120000
+                    readTimeout = 180000
                     doOutput = true
+                    setRequestProperty("Accept", "text/event-stream")
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
                 val request = JSONObject().put("task_type", "coding").put("max_tokens", 2048)
                     .put("messages", JSONArray(requestMessages))
                 connection.outputStream.use { it.write(request.toString().toByteArray(StandardCharsets.UTF_8)) }
                 val status = connection.responseCode
-                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                val body = stream.bufferedReader().use { it.readText() }
+                if (status !in 200..299) {
+                    val errorBody = connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                    throw IllegalStateException("Backend HTTP $status: $errorBody")
+                }
+                connection.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { line ->
+                        if (line.startsWith("data:")) {
+                            val event = JSONObject(line.removePrefix("data:").trim())
+                            if (event.has("provider")) provider = event.optString("provider", "AI")
+                            if (event.has("error")) throw IllegalStateException(event.optString("error"))
+                            val delta = event.optString("delta", "")
+                            if (delta.isNotEmpty()) {
+                                answer.append(delta)
+                                val visible = "[$provider] $answer"
+                                runOnUiThread {
+                                    responseBubble.text = visible
+                                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                                }
+                            }
+                        }
+                    }
+                }
                 connection.disconnect()
-                if (status !in 200..299) throw IllegalStateException("Backend HTTP $status: $body")
-                val result = JSONObject(body)
-                val answer = result.optString("response", "AI provider نے خالی جواب دیا۔")
-                val provider = result.optString("provider", "AI")
-                chatHistory.add(JSONObject().put("role", "assistant").put("content", answer))
+                if (answer.isEmpty()) throw IllegalStateException("AI provider نے خالی جواب دیا۔")
+                val finalAnswer = answer.toString()
+                chatHistory.add(JSONObject().put("role", "assistant").put("content", finalAnswer))
                 runOnUiThread {
-                    latestAssistantResponse = answer
-                    addMessage("assistant", "[$provider] $answer")
+                    latestAssistantResponse = finalAnswer
+                    responseBubble.text = "[$provider] $finalAnswer"
                     saveCurrentConversation()
                 }
             } catch (error: Exception) {
-                runOnUiThread { addMessage("assistant", "Backend سے رابطہ نہیں ہو سکا: " + error.message + "\nBackend URL اور سرور کی حالت چیک کریں۔") }
+                runOnUiThread {
+                    responseBubble.text = "Streaming error: " + error.message + "\\nBackend URL، Provider اور سرور کی حالت چیک کریں۔"
+                }
             }
         }
     }
