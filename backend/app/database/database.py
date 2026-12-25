@@ -28,7 +28,7 @@ else:
     engine = create_engine(
         DATABASE_URL,
         pool_size=5,
-        max_pool_size=10,
+        max_overflow=5,
         pool_pre_ping=True,
         echo=False,
     )
