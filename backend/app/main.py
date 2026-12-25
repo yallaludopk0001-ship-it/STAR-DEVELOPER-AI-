@@ -4,9 +4,21 @@ import hmac
 import os
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from .core.config import *
 from .ai_manager.model_slots import ModelSlotUpdate, ModelSlotRegistry
+
+class ChatMessage(BaseModel):
+    role: str = Field(pattern="^(system|user|assistant)$")
+    content: str = Field(min_length=1, max_length=50000)
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=100)
+    task_type: str = Field(default="coding", max_length=40)
+    provider: str | None = Field(default=None, min_length=2, max_length=80)
+    max_tokens: int = Field(default=2048, ge=1, le=16000)
 
 app = FastAPI(
     title="STAR DEVELOPER AI",
@@ -86,6 +98,27 @@ async def update_model_slot(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
+
+@app.post("/api/v1/chat")
+async def chat(payload: ChatRequest):
+    """Send a conversation through the configured provider router."""
+    ai_router = getattr(app.state, "ai_router", None)
+    if ai_router is None:
+        raise HTTPException(status_code=503, detail="AI router is not initialized")
+    if not ai_router.providers:
+        raise HTTPException(status_code=503, detail="No AI providers are configured on the server")
+    if payload.provider and payload.provider not in ai_router.providers:
+        raise HTTPException(status_code=404, detail="Requested provider is not configured")
+    messages = [message.model_dump() for message in payload.messages]
+    response, metadata, provider = await run_in_threadpool(
+        ai_router.route_request, payload.task_type, messages,
+        preferred_provider=payload.provider,
+        max_retries=max(1, min(len(ai_router.providers), 3)),
+        max_tokens=payload.max_tokens,
+    )
+    if not response:
+        raise HTTPException(status_code=502, detail={"message": "All available AI providers failed", "provider_details": metadata or {}})
+    return {"response": response, "provider": provider, "metadata": metadata or {}}
 
 @app.get("/health")
 async def health_check():
