@@ -47,6 +47,38 @@ class AnthropicProvider(AIProvider):
         self.reset_error_count()
         return text or None, {"model": data.get("model", model_name), "usage": data.get("usage", {})}
 
+    def stream_response(self, model_name: str, messages: List[Dict[str, str]], **kwargs):
+        """Yield text deltas from Anthropic Messages streaming events."""
+        self._rate_limit()
+        system_parts = [m.get("content", "") for m in messages if m.get("role") == "system"]
+        converted = [{"role": m.get("role"), "content": m.get("content", "")}
+                     for m in messages if m.get("role") in ("user", "assistant")]
+        if not converted:
+            raise ValueError("Anthropic requires at least one user message")
+        payload = {"model": model_name, "messages": converted,
+                   "max_tokens": kwargs.get("max_tokens", 4096), "stream": True}
+        if system_parts:
+            payload["system"] = "\\n\\n".join(system_parts)
+        with requests.post(f"{self.base_url}/v1/messages", headers=self.headers, json=payload,
+                           timeout=kwargs.get("timeout", 180), stream=True) as response:
+            if response.status_code == 429:
+                raise RuntimeError(f"rate limit 429: {response.text[:500]}")
+            response.raise_for_status()
+            for raw_line in response.iter_lines(decode_unicode=True):
+                if not raw_line:
+                    continue
+                line = raw_line.decode("utf-8") if isinstance(raw_line, bytes) else raw_line
+                if not line.startswith("data:"):
+                    continue
+                try:
+                    event = __import__("json").loads(line[5:].strip())
+                    if event.get("type") == "content_block_delta":
+                        delta = event.get("delta") or {}
+                        if delta.get("type") == "text_delta" and delta.get("text"):
+                            yield delta["text"]
+                except (ValueError, TypeError):
+                    continue
+
     def check_health(self) -> bool:
         try:
             self.get_models()
