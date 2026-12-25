@@ -142,11 +142,11 @@ Keep it concise and practical. Return as JSON format."""
         if framework:
             prompt_parts.append(f"Framework: {framework}")
         if existing_code:
-            prompt_parts.append(f"Modify/extend this existing code:\\n{existing_code}")
+            prompt_parts.append(f"Modify/extend this existing code:\n{existing_code}")
         prompt_parts.append("Return only the code, no explanations or markdown formatting.")
         messages = [
             {"role": "system", "content": "You are a senior software engineer. Return complete, safe, functional source code."},
-            {"role": "user", "content": "\\n".join(prompt_parts)},
+            {"role": "user", "content": "\n".join(prompt_parts)},
         ]
         try:
             response, metadata, provider_name = self.router.route_request("coding", messages, max_retries=3)
