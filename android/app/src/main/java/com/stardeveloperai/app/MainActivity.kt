@@ -199,7 +199,63 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(211, 222, 245))
             setPadding(0, dp(8), 0, 0)
         })
+        val metrics = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(16), 0, 0)
+        }
+        fun metric(value: String, caption: String): View {
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(Color.rgb(35, 54, 91), 12)
+                setPadding(dp(10), dp(9), dp(8), dp(9))
+            }
+            tile.addView(TextView(this).apply {
+                text = value
+                textSize = 17f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+            })
+            tile.addView(TextView(this).apply {
+                text = caption
+                textSize = 9f
+                setTextColor(Color.rgb(211, 222, 245))
+            })
+            return tile
+        }
+        metrics.addView(metric("50", "MODEL SLOTS"), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
+        metrics.addView(metric("3", "AI AGENTS"), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
+        metrics.addView(metric("ZIP", "PROJECT EXPORT"), LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(metrics)
+        val serverCheck = Button(this).apply {
+            text = "CHECK BACKEND STATUS"
+            textSize = 10f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(48, 83, 164), 10)
+            setOnClickListener { checkBackendStatus() }
+        }
+        card.addView(serverCheck, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(12) })
         return card
+    }
+
+    private fun checkBackendStatus() {
+        networkExecutor.execute {
+            try {
+                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/health").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val code = conn.responseCode
+                val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val status = JSONObject(raw).optString("status", "unknown")
+                runOnUiThread {
+                    Toast.makeText(this, if (code == 200 && status == "healthy") "Backend is online" else "Backend status: " + status, Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Backend offline or unreachable: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     private fun sectionLabel(value: String): TextView = TextView(this).apply {
