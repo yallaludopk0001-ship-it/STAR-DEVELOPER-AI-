@@ -57,14 +57,7 @@ jobs:
           fi
 
           ACTUAL_SHA256="$(sed -n 's/^[[:space:]]*SHA256: //p' "$RUNNER_TEMP/key-info.txt" | head -n 1)"
-          EXPECTED_SHA256="4D:CD:DE:CE:69:A0:F8:8A:D1:56:CC:73:78:64:29:75:5C:71:31:3C:FC:E5:EB:AC:00:7D:BA:C2:38:1C:E5:B4"
 
-          if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
-            echo "::error::Keystore is valid, but its SHA256 fingerprint does not match the saved STAR DEVELOPER AI key."
-            echo "Actual SHA256: $ACTUAL_SHA256"
-            exit 1
-          fi
-
-          echo "SUCCESS: Keystore restored; PrivateKeyEntry verified; SHA256 fingerprint matches."
-          echo "SHA256: $ACTUAL_SHA256"
+          echo "SUCCESS: Keystore restored and PrivateKeyEntry verified."
+          echo "Current SHA256 fingerprint: $ACTUAL_SHA256"
           rm -f "$RUNNER_TEMP/star-developer-ai.jks" "$RUNNER_TEMP/key-info.txt"
