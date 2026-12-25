@@ -301,7 +301,7 @@ class MainActivity : Activity() {
 
     private fun showBugFixer() {
         inputDialog("AI Bug Fixer", "اپنا کوڈ اور error message یہاں لکھیں…") { input ->
-            val split = input.split("\\nERROR:\\n", limit = 2)
+            val split = input.split("\nERROR:\n", limit = 2)
             val code = split[0]
             val error = if (split.size > 1) split[1] else "Please review and fix any bugs in this code."
             apiPost("/api/v1/code/fix", JSONObject()
