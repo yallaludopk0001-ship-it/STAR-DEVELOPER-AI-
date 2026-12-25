@@ -111,6 +111,7 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
         }
         val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toolsRow.addView(toolButton("✦  AI Workspace") { startActivity(Intent(this, AIWorkspaceActivity::class.java)) })
         toolsRow.addView(toolButton("▣  Project Builder") { showProjectBuilder() })
         toolsRow.addView(toolButton("⌨  AI Code Editor") { startActivity(Intent(this, CodeEditorActivity::class.java)) })
         toolsRow.addView(toolButton("▣  File Manager") { startActivity(Intent(this, ProjectFilesActivity::class.java)) })
@@ -187,6 +188,20 @@ class MainActivity : Activity() {
         }
         root.addView(footer)
         setContentView(root)
+        root.post {
+            when (intent.getStringExtra("workspace_action")) {
+                "builder" -> showProjectBuilder()
+                "bugfix" -> showBugFixer()
+                "agents" -> showAgents()
+                "memory" -> showMemory()
+                "history" -> showChatHistory()
+                "file" -> chooseFileToAnalyze()
+                "image" -> chooseImageToAnalyze()
+                "export" -> exportProject()
+                "chat" -> prompt.requestFocus()
+            }
+            intent.removeExtra("workspace_action")
+        }
     }
 
     private fun header(): View {
