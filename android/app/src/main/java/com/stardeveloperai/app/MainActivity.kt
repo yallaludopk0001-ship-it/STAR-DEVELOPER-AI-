@@ -15,6 +15,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val bg = Color.rgb(9, 14, 28)
@@ -24,6 +30,8 @@ class MainActivity : Activity() {
     private lateinit var messages: LinearLayout
     private lateinit var prompt: EditText
     private lateinit var scroll: ScrollView
+    private val networkExecutor = Executors.newSingleThreadExecutor()
+    private val chatHistory = mutableListOf<JSONObject>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +66,9 @@ class MainActivity : Activity() {
         }
         scroll.addView(messages)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        addMessage("assistant", "السلام علیکم! میں STAR DEVELOPER AI ہوں۔ آپ کس قسم کا سافٹ ویئر یا کوڈ بنانا چاہتے ہیں؟")
+        val greeting = "السلام علیکم! میں STAR DEVELOPER AI ہوں۔ آپ کس قسم کا سافٹ ویئر یا کوڈ بنانا چاہتے ہیں؟"
+        addMessage("assistant", greeting)
+        chatHistory.add(JSONObject().put("role", "assistant").put("content", greeting))
 
         root.addView(sectionLabel("QUICK ACTIONS"), margin(top = 8, bottom = 8))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -224,10 +234,42 @@ class MainActivity : Activity() {
         addMessage("user", text)
         prompt.text.clear()
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(prompt.windowToken, 0)
-        addMessage("assistant", "آپ کا پیغام موصول ہوگیا۔ حقیقی AI جواب فعال کرنے کے لیے اگلے مرحلے میں محفوظ Backend API کنکشن درکار ہے۔ ابھی یہ چیٹ انٹرفیس ہے۔")
-        Toast.makeText(this, "Message added", Toast.LENGTH_SHORT).show()
+        chatHistory.add(JSONObject().put("role", "user").put("content", text))
+        addMessage("assistant", "STAR AI جواب تیار کر رہا ہے...")
+        networkExecutor.execute {
+            try {
+                val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd("/")
+                val connection = (URL("$baseUrl/api/v1/chat").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 120000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                val request = JSONObject().put("task_type", "coding").put("max_tokens", 2048)
+                    .put("messages", JSONArray(chatHistory.map { JSONObject(it.toString()) }))
+                connection.outputStream.use { it.write(request.toString().toByteArray(StandardCharsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val body = stream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                if (status !in 200..299) throw IllegalStateException("Backend HTTP $status: $body")
+                val result = JSONObject(body)
+                val answer = result.optString("response", "AI provider نے خالی جواب دیا۔")
+                val provider = result.optString("provider", "AI")
+                chatHistory.add(JSONObject().put("role", "assistant").put("content", answer))
+                runOnUiThread { addMessage("assistant", "[$provider] $answer") }
+            } catch (error: Exception) {
+                chatHistory.removeAt(chatHistory.lastIndex)
+                runOnUiThread { addMessage("assistant", "Backend سے رابطہ نہیں ہو سکا: " + error.message + "\nBackend URL اور سرور کی حالت چیک کریں۔") }
+            }
+        }
     }
 
+    override fun onDestroy() {
+        networkExecutor.shutdown()
+        super.onDestroy()
+    }
     private fun rounded(color: Int, radius: Int): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
 
