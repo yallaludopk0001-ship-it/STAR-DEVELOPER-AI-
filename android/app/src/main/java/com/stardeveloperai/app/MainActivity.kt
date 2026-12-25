@@ -19,6 +19,10 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.content.Context
 import android.widget.Button
+import android.widget.ArrayAdapter
+import android.widget.ListView
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -112,6 +116,7 @@ class MainActivity : Activity() {
         }
         val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         toolsRow.addView(toolButton("✦  AI Workspace") { startActivity(Intent(this, AIWorkspaceActivity::class.java)) })
+        toolsRow.addView(toolButton("⚖  Compare AI") { compareAiResponses() })
         toolsRow.addView(toolButton("▣  Project Builder") { showProjectBuilder() })
         toolsRow.addView(toolButton("⌨  AI Code Editor") { startActivity(Intent(this, CodeEditorActivity::class.java)) })
         toolsRow.addView(toolButton("▣  File Manager") { startActivity(Intent(this, ProjectFilesActivity::class.java)) })
@@ -368,6 +373,8 @@ class MainActivity : Activity() {
         networkExecutor.execute {
             try {
                 val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection)
+                conn.connectTimeout = 10000
+                conn.readTimeout = 20000
                 val code = conn.responseCode
                 val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
                 conn.disconnect()
@@ -375,20 +382,126 @@ class MainActivity : Activity() {
                 val items = JSONObject(raw).optJSONArray("conversations") ?: JSONArray()
                 runOnUiThread {
                     if (items.length() == 0) {
-                        AlertDialog.Builder(this).setTitle("Chat History").setMessage("ابھی کوئی محفوظ گفتگو موجود نہیں۔").setPositiveButton("OK", null).show()
+                        AlertDialog.Builder(this).setTitle("Chat History")
+                            .setMessage("ابھی کوئی محفوظ گفتگو موجود نہیں۔")
+                            .setPositiveButton("OK", null).show()
                         return@runOnUiThread
                     }
-                    val labels = Array(items.length()) { i ->
-                        val item = items.getJSONObject(i)
-                        item.optString("title", "Conversation") + " • " + item.optString("updated_at")
+                    val search = EditText(this).apply {
+                        hint = "گفتگو تلاش کریں..."
+                        setTextColor(Color.WHITE)
+                        setHintTextColor(muted)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = rounded(panel, 10)
                     }
-                    AlertDialog.Builder(this).setTitle("Chat History").setItems(labels) { _, which ->
-                        loadConversation(items.getJSONObject(which).optString("id"))
-                    }.setNegativeButton("Close", null).show()
+                    val list = ListView(this)
+                    val dialogContent = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(16), dp(8), dp(16), 0)
+                        addView(search, LinearLayout.LayoutParams(-1, dp(48)))
+                        addView(list, LinearLayout.LayoutParams(-1, dp(340)))
+                    }
+                    val rows = (0 until items.length()).map { items.getJSONObject(it) }
+                    var filtered = rows
+                    val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1,
+                        rows.map { it.optString("title", "Conversation") + " • " + it.optString("updated_at") }.toMutableList())
+                    list.adapter = adapter
+                    fun refresh(query: String) {
+                        filtered = rows.filter {
+                            it.optString("title").contains(query, ignoreCase = true) ||
+                                it.optString("id").contains(query, ignoreCase = true)
+                        }
+                        adapter.clear()
+                        adapter.addAll(filtered.map {
+                            it.optString("title", "Conversation") + " • " + it.optString("updated_at")
+                        })
+                        adapter.notifyDataSetChanged()
+                    }
+                    search.addTextChangedListener(object : TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refresh(s?.toString().orEmpty()) }
+                        override fun afterTextChanged(s: Editable?) {}
+                    })
+                    val dialog = AlertDialog.Builder(this).setTitle("Search Chat History")
+                        .setView(dialogContent).setNegativeButton("Close", null).create()
+                    list.setOnItemClickListener { _, _, position, _ ->
+                        filtered.getOrNull(position)?.let { loadConversation(it.optString("id")) }
+                        dialog.dismiss()
+                    }
+                    list.setOnItemLongClickListener { _, _, position, _ ->
+                        val selected = filtered.getOrNull(position) ?: return@setOnItemLongClickListener true
+                        AlertDialog.Builder(this).setTitle("Delete conversation?")
+                            .setMessage(selected.optString("title"))
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete") { _, _ -> deleteConversation(selected.optString("id")) }
+                            .show()
+                        true
+                    }
+                    dialog.show()
                 }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "History error: " + e.message, Toast.LENGTH_LONG).show() }
             }
+        }
+    }
+
+    private fun deleteConversation(id: String) {
+        networkExecutor.execute {
+            try {
+                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") +
+                    "/api/v1/conversations/" + Uri.encode(id)).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                }
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP $code: $raw")
+                runOnUiThread {
+                    if (id == currentConversationId) {
+                        chatHistory.clear()
+                        messages.removeAllViews()
+                        currentConversationId = "chat-" + System.currentTimeMillis()
+                        val greeting = "نئی گفتگو شروع کریں۔ میں STAR DEVELOPER AI ہوں۔"
+                        addMessage("assistant", greeting)
+                        chatHistory.add(JSONObject().put("role", "assistant").put("content", greeting))
+                        latestAssistantResponse = greeting
+                    }
+                    Toast.makeText(this, "Conversation deleted", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Delete failed: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun compareAiResponses() {
+        if (chatHistory.none { it.optString("role") == "user" }) {
+            Toast.makeText(this, "پہلے چیٹ میں اپنا سوال بھیجیں۔", Toast.LENGTH_LONG).show()
+            return
+        }
+        val request = JSONObject()
+            .put("task_type", "coding")
+            .put("max_tokens", 2048)
+            .put("messages", JSONArray(chatHistory.map { JSONObject(it.toString()) }))
+        Toast.makeText(this, "مختلف AI providers کے جوابات حاصل ہو رہے ہیں…", Toast.LENGTH_SHORT).show()
+        apiPost("/api/v1/chat/compare", request) { result ->
+            val results = result.optJSONArray("results") ?: JSONArray()
+            if (results.length() == 0) {
+                addMessage("assistant", "Compare API نے کوئی جواب واپس نہیں کیا۔")
+                return@apiPost
+            }
+            val report = (0 until results.length()).joinToString("\n\n") { index ->
+                val item = results.getJSONObject(index)
+                val provider = item.optString("provider",
+                    item.optString("requested_provider", "AI"))
+                val answer = item.optString("response")
+                if (answer.isNotBlank()) "【$provider】\n$answer"
+                else "【$provider】\nناکامی: " + item.optString("error", "No response")
+            }
+            latestAssistantResponse = report
+            addMessage("assistant", "AI PROVIDER COMPARISON\n\n$report")
         }
     }
 
@@ -747,6 +860,8 @@ class MainActivity : Activity() {
             this.text = text
             textSize = 14f
             setTextColor(if (isUser) Color.WHITE else Color.rgb(222, 230, 245))
+            setTextIsSelectable(true)
+            if (text.toString().trimStart().startsWith("```") || text.contains("\\n```")) setTypeface(Typeface.MONOSPACE)
             setPadding(dp(14), dp(11), dp(14), dp(11))
             background = rounded(if (isUser) Color.rgb(48, 83, 164) else panel, 16)
         }
