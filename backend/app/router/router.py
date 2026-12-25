@@ -51,7 +51,7 @@ class AIRouter:
                      budget_constraint: Optional[float] = None) -> Optional[Tuple[str, str]]:
         task = (task_type or "coding").lower()
         preferred = [preferred_provider] if preferred_provider else []
-        candidates = preferred + [n for n in self.providers if n not in preferred]
+        candidates = preferred if preferred_provider else list(self.providers)
         best = None
         best_score = float("-inf")
         for name in candidates:
