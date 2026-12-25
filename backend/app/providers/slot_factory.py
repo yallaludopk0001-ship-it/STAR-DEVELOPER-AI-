@@ -40,7 +40,7 @@ async def configure_model_slots(router: AIRouter, registry: ModelSlotRegistry) -
                 "is_active": True,
                 "is_code": False,
                 "is_reasoning": False,
-                "is_vision": False,
+                "is_vision": any(term in slot["model_id"].lower() for term in ("vision", "4o", "4.1", "4.5", "claude-3", "claude-sonnet-4", "claude-opus-4")),
                 "max_tokens": slot["max_tokens"],
             }
             await router.register_provider(provider, [model])
