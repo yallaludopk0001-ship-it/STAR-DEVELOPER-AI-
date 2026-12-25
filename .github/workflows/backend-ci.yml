@@ -8,9 +8,12 @@ on:
     branches: [master, main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    name: Run Tests
+    name: Run Python Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -31,13 +34,14 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install -r requirements.txt
+          python -m pip install pytest
 
       - name: Run pytest
         run: |
           python -m pytest --verbose
 
   security:
-    name: Security Scan
+    name: Python Security Scan
     runs-on: ubuntu-latest
 
     steps:
@@ -49,17 +53,17 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install security scanner
+      - name: Install Safety
         run: |
           python -m pip install --upgrade pip
           python -m pip install safety
 
-      - name: Check for vulnerable dependencies
+      - name: Scan dependencies
         run: |
-          safety scan --target requirements.txt
+          safety scan --file requirements.txt
 
   docker:
-    name: Build Docker Image
+    name: Build and Push Docker Image
     runs-on: ubuntu-latest
 
     if: github.event_name != 'pull_request'
@@ -78,8 +82,12 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "DockerHub credentials missing. Docker push will be skipped."
+            echo "DockerHub credentials missing. Push skipped."
           fi
+
+      - name: Set up Docker Buildx
+        if: steps.credentials.outputs.available == 'true'
+        uses: docker/setup-buildx-action@v3
 
       - name: Login to DockerHub
         if: steps.credentials.outputs.available == 'true'
@@ -90,7 +98,7 @@ jobs:
 
       - name: Build and push Docker image
         if: steps.credentials.outputs.available == 'true'
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: ./backend
           file: ./backend/Dockerfile
