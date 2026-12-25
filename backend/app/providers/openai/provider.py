@@ -52,6 +52,37 @@ class OpenAIProvider(AIProvider):
         self.reset_error_count()
         return content, {"model": data.get("model", model_name), "usage": data.get("usage", {}), "finish_reason": choices[0].get("finish_reason")}
 
+    def stream_response(self, model_name: str, messages: List[Dict[str, str]], **kwargs):
+        """Yield text deltas from an OpenAI-compatible chat-completions stream."""
+        self._rate_limit()
+        payload = {"model": model_name, "messages": messages, "stream": True}
+        for key in ("temperature", "max_tokens", "top_p", "stop"):
+            if key in kwargs:
+                payload[key] = kwargs[key]
+        with requests.post(f"{self.base_url}/chat/completions", headers=self.headers,
+                           json=payload, timeout=kwargs.get("timeout", 180), stream=True) as response:
+            if response.status_code == 429:
+                raise RuntimeError(f"rate limit 429: {response.text[:500]}")
+            response.raise_for_status()
+            for raw_line in response.iter_lines(decode_unicode=True):
+                if not raw_line:
+                    continue
+                line = raw_line.decode("utf-8") if isinstance(raw_line, bytes) else raw_line
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    event = __import__("json").loads(data)
+                    choices = event.get("choices") or []
+                    if choices:
+                        delta = (choices[0].get("delta") or {}).get("content")
+                        if isinstance(delta, str) and delta:
+                            yield delta
+                except (ValueError, TypeError):
+                    continue
+
     def check_health(self) -> bool:
         try:
             self.get_models()
