@@ -219,7 +219,9 @@ class MainActivity : Activity() {
         })
         row.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         val status = TextView(this).apply {
-            text = "●  READY"            textSize = 11f            setTextColor(Color.rgb(89, 220, 156))
+            text = "●  READY"
+            textSize = 11f
+            setTextColor(Color.rgb(89, 220, 156))
             background = rounded(Color.rgb(20, 55, 53), 30)
             setPadding(dp(10), dp(7), dp(10), dp(7))
         }
