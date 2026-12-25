@@ -78,7 +78,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             textSize = 15f
             background = null
-            singleLine = false
+            setSingleLine(false)
             maxLines = 3
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
