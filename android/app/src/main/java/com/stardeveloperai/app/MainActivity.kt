@@ -350,11 +350,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "پہلے Project Builder سے project بنائیں۔", Toast.LENGTH_LONG).show()
             return
         }
-        apiPost("/api/v1/projects/export", JSONObject()
-            .put("project_name", "star-project").put("files", files)) { result ->
-            // JSON endpoints return JSON; ZIP export is downloaded as binary below.
-            downloadProjectZip(files)
-        }
+        downloadProjectZip(files)
     }
 
     private fun downloadProjectZip(files: JSONObject) {
