@@ -1,0 +1,227 @@
+package com.stardeveloperai.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.io.File
+import java.nio.charset.StandardCharsets
+
+class ProjectFilesActivity : Activity() {
+    private val bg = Color.rgb(9, 14, 28)
+    private val panel = Color.rgb(19, 28, 48)
+    private val accent = Color.rgb(83, 129, 255)
+    private lateinit var listing: LinearLayout
+    private lateinit var location: TextView
+    private lateinit var currentDir: File
+    private lateinit var rootDir: File
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        rootDir = File(filesDir, "STARProjects").apply { mkdirs() }
+        currentDir = rootDir
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setBackgroundColor(bg)
+        }
+        root.addView(TextView(this).apply {
+            text = "▣  PROJECT FILE MANAGER"
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        location = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, dp(7), 0, dp(12))
+        }
+        root.addView(location)
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(action("New File") { createItem(false) }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(action("New Folder") { createItem(true) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(7) })
+        root.addView(actions)
+
+        val back = Button(this).apply {
+            text = "↑  Parent folder"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(43, 55, 78))
+            setOnClickListener {
+                if (currentDir != rootDir) {
+                    currentDir = currentDir.parentFile ?: rootDir
+                    refresh()
+                }
+            }
+        }
+        root.addView(back, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+
+        val scroll = ScrollView(this)
+        listing = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(listing)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        root.addView(action("Back to Workspace") { finish() }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        setContentView(root)
+        refresh()
+    }
+
+    private fun action(label: String, callback: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        setBackgroundColor(accent)
+        setOnClickListener { callback() }
+    }
+
+    private fun refresh() {
+        location.text = "Internal project storage / " + currentDir.relativeTo(rootDir).path.let { if (it == ".") "Projects" else it }
+        listing.removeAllViews()
+        val entries = currentDir.listFiles()?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
+            ?: emptyList()
+        if (entries.isEmpty()) {
+            listing.addView(TextView(this).apply {
+                text = "یہ فولڈر خالی ہے۔ New File یا New Folder دبائیں۔"
+                setTextColor(Color.LTGRAY)
+                textSize = 13f
+                setPadding(dp(12), dp(18), dp(12), dp(18))
+            })
+        }
+        entries.forEach { file ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(4), dp(6), dp(4))
+                setBackgroundColor(panel)
+            }
+            val name = TextView(this).apply {
+                text = (if (file.isDirectory) "📁  " else "📄  ") + file.name
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                setOnClickListener { openEntry(file) }
+                setOnLongClickListener { confirmDelete(file); true }
+            }
+            row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+            val delete = Button(this).apply {
+                text = "Delete"
+                textSize = 10f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.rgb(130, 48, 58))
+                setOnClickListener { confirmDelete(file) }
+            }
+            row.addView(delete)
+            listing.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+    }
+
+    private fun openEntry(file: File) {
+        if (file.isDirectory) {
+            currentDir = file
+            refresh()
+            return
+        }
+        if (file.length() > 1024 * 1024) {
+            Toast.makeText(this, "صرف 1 MB تک کی text فائل editor میں کھل سکتی ہے۔", Toast.LENGTH_LONG).show()
+            return
+        }
+        val text = try { file.readText(StandardCharsets.UTF_8) } catch (_: Exception) {
+            Toast.makeText(this, "فائل نہیں کھل سکی۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = EditText(this).apply {
+            setText(text)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 12
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(panel)
+        }
+        val wrap = LinearLayout(this).apply {
+            setPadding(dp(16), dp(6), dp(16), 0)
+            addView(input, LinearLayout.LayoutParams(-1, dp(360)))
+        }
+        AlertDialog.Builder(this).setTitle(file.name).setView(wrap)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                try {
+                    input.text.toString().let { file.writeText(it, StandardCharsets.UTF_8) }
+                    Toast.makeText(this, "فائل محفوظ ہوگئی۔", Toast.LENGTH_SHORT).show()
+                    refresh()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }.show()
+    }
+
+    private fun createItem(folder: Boolean) {
+        val input = EditText(this).apply {
+            hint = if (folder) "Folder name" else "File name e.g. main.py"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(panel)
+        }
+        val wrap = LinearLayout(this).apply {
+            setPadding(dp(20), dp(6), dp(20), 0)
+            addView(input, LinearLayout.LayoutParams(-1, -2))
+        }
+        AlertDialog.Builder(this).setTitle(if (folder) "Create Folder" else "Create File")
+            .setView(wrap).setNegativeButton("Cancel", null)
+            .setPositiveButton("Create") { _, _ ->
+                val name = input.text.toString().trim()
+                if (!validName(name)) {
+                    Toast.makeText(this, "نام درست درج کریں۔ / Enter a valid name.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val target = File(currentDir, name)
+                try {
+                    val made = if (folder) target.mkdirs() else target.createNewFile()
+                    if (!made) Toast.makeText(this, "یہ نام پہلے سے موجود ہے۔", Toast.LENGTH_SHORT).show()
+                    refresh()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Create failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }.show()
+    }
+
+    private fun validName(name: String): Boolean =
+        name.isNotBlank() && name != "." && name != ".." &&
+            !name.contains("/") && !name.contains("\\") && name.length <= 100
+
+    private fun confirmDelete(file: File) {
+        AlertDialog.Builder(this).setTitle("Delete ${file.name}?")
+            .setMessage("یہ فائل یا فولڈر مستقل طور پر حذف ہوگا۔")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                if (file.parentFile?.canonicalFile == currentDir.canonicalFile && file.canonicalPath.startsWith(rootDir.canonicalPath + File.separator)) {
+                    if (file.deleteRecursively()) {
+                        Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show()
+                        refresh()
+                    } else Toast.makeText(this, "Delete نہیں ہو سکا۔", Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        super.onDestroy()
+    }
+}
