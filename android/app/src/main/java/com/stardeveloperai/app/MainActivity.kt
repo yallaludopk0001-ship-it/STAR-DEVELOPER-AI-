@@ -236,9 +236,10 @@ class MainActivity : Activity() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(prompt.windowToken, 0)
         chatHistory.add(JSONObject().put("role", "user").put("content", text))
         addMessage("assistant", "STAR AI جواب تیار کر رہا ہے...")
+        val requestMessages = chatHistory.map { JSONObject(it.toString()) }
         networkExecutor.execute {
             try {
-                val baseUrl = BuildConfig.BACKEND_BASE_URL.trimEnd("/")
+                val baseUrl = BuildConfig.BACKEND_BASE_URL.removeSuffix("/")
                 val connection = (URL("$baseUrl/api/v1/chat").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
@@ -247,7 +248,7 @@ class MainActivity : Activity() {
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
                 val request = JSONObject().put("task_type", "coding").put("max_tokens", 2048)
-                    .put("messages", JSONArray(chatHistory.map { JSONObject(it.toString()) }))
+                    .put("messages", JSONArray(requestMessages))
                 connection.outputStream.use { it.write(request.toString().toByteArray(StandardCharsets.UTF_8)) }
                 val status = connection.responseCode
                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -260,7 +261,6 @@ class MainActivity : Activity() {
                 chatHistory.add(JSONObject().put("role", "assistant").put("content", answer))
                 runOnUiThread { addMessage("assistant", "[$provider] $answer") }
             } catch (error: Exception) {
-                chatHistory.removeAt(chatHistory.lastIndex)
                 runOnUiThread { addMessage("assistant", "Backend سے رابطہ نہیں ہو سکا: " + error.message + "\nBackend URL اور سرور کی حالت چیک کریں۔") }
             }
         }
