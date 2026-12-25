@@ -234,3 +234,8 @@ async def analyze_file(file: UploadFile = File(...), question: str = Form(defaul
     if not answer:
         raise HTTPException(status_code=502, detail={"message": "File analysis failed", "metadata": metadata or {}})
     return {"success": True, "filename": file.filename, "characters_analyzed": len(extracted), "provider": provider, "analysis": answer}
+
+
+# Advanced project workspace endpoints
+from .advanced_routes import router as advanced_workspace_router
+app.include_router(advanced_workspace_router)
