@@ -14,12 +14,20 @@ def build_providers_from_env() -> List[AIProvider]:
     deepseek_key = os.getenv("DEEPSEEK_API_KEY")
     openai_key = os.getenv("OPENAI_API_KEY")
     anthropic_key = os.getenv("ANTHROPIC_API_KEY")
+    groq_key = os.getenv("GROQ_API_KEY")
+
     if deepseek_key:
         providers.append(DeepSeekProvider(deepseek_key))
     if openai_key:
         providers.append(OpenAIProvider(openai_key))
     if anthropic_key:
         providers.append(AnthropicProvider(anthropic_key))
+    if groq_key:
+        providers.append(OpenAIProvider(
+            groq_key,
+            base_url="https://api.groq.com/openai/v1",
+            name="groq",
+        ))
     return providers
 
 
