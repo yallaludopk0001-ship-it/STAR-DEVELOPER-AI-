@@ -202,10 +202,22 @@ class ChatActivity : Activity() {
                 if (answer.isEmpty()) throw IllegalStateException("AI provider نے خالی جواب دیا۔")
                 val finalAnswer = repairMojibake(answer.toString())
                 history.add(JSONObject().put("role", "assistant").put("content", finalAnswer))
+                // Persist before returning to the UI so closing the screen cannot lose a reply.
+                saveConversation()
                 runOnUiThread {
-                    answerBubble.text = finalAnswer
-                    saveConversation()
-                    finishSending()
+                    if (!isFinishing && !isDestroyed) {
+                        answerBubble.text = finalAnswer
+                        finishSending()
+                    }
+                }
+            } catch (error: Exception) {
+                // Keep the user's prompt in Sessions even if the provider request fails.
+                saveConversation()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        answerBubble.text = "جواب حاصل نہیں ہو سکا: ${error.message}\nBackend URL اور سرور چیک کریں۔"
+                        finishSending()
+                    }
                 }
             } catch (error: Exception) {
                 runOnUiThread {
