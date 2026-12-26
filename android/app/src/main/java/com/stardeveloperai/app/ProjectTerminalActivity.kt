@@ -211,7 +211,7 @@ class ProjectTerminalActivity : Activity() {
         var started = false
         for (ch in input) {
             if (escaping) { token.append(ch); escaping = false; started = true; continue }
-            if (ch == '\\\\' && quote != null) { escaping = true; continue }
+            if (ch == '\\' && quote != null) { escaping = true; continue }
             if (quote != null) {
                 if (ch == quote) quote = null else token.append(ch)
                 started = true
@@ -222,7 +222,7 @@ class ProjectTerminalActivity : Activity() {
                 if (started) { result.add(token.toString()); token.setLength(0); started = false }
             } else { token.append(ch); started = true }
         }
-        if (escaping) token.append('\\\\')
+        if (escaping) token.append('\\')
         if (quote != null) throw IllegalArgumentException("Quoted path مکمل نہیں ہے۔")
         if (started) result.add(token.toString())
         return result
