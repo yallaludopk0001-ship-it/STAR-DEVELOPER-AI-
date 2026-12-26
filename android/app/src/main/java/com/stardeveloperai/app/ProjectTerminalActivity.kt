@@ -281,11 +281,8 @@ class ProjectTerminalActivity : Activity() {
         return File(if (path.startsWith("/")) rootDir else base, path.removePrefix("/")).canonicalFile
     }
 
-    private fun isWithin(parent: File, child: File): Boolean {
-        val rootPath = parent.canonicalPath
-        val childPath = child.canonicalPath
-        return childPath == rootPath || childPath.startsWith(rootPath + File.separator)
-    }
+    private fun isWithin(parent: File, child: File): Boolean =
+        ProjectPathGuard.isWithin(parent, child)
 
     private fun isInside(file: File): Boolean = isWithin(rootDir, file)
 
