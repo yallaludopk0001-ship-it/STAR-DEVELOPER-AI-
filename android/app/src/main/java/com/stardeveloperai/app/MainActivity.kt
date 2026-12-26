@@ -191,9 +191,9 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(14, 22, 39), 15)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        bottomBar.addView(bottomNavButton("☷", "All tools") { showMoreTools() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bottomBar.addView(bottomNavButton("▣", "Projects") { showProjectBuilder() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bottomBar.addView(bottomNavButton("▤", "My files") { startActivity(Intent(this, ProjectFilesActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bottomBar.addView(bottomNavButton("☷", "Sessions") { showChatHistory() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bottomBar.addView(bottomNavButton("▦", "Pages") { startActivity(Intent(this, AIWorkspaceActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bottomBar.addView(bottomNavButton("▤", "Files") { startActivity(Intent(this, ProjectFilesActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(44), 1f))
         bottomBar.addView(bottomNavButton("⚙", "Settings") { showBackendSettings() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(bottomBar)
 
@@ -319,40 +319,58 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(3), 0, dp(3))
         }
-        val mark = TextView(this).apply {
-            text = "✦"
-            textSize = 25f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = rounded(accent, 15)
-        }
-        row.addView(mark, LinearLayout.LayoutParams(dp(52), dp(52)))
-        val titles = LinearLayout(this).apply {
+        fun actionButton(symbol: String, description: String, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = symbol
+                contentDescription = description
+                textSize = 22f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = rounded(Color.rgb(25, 32, 49), 13)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+        row.addView(actionButton("☰", "Open tools and navigation") { showMoreTools() },
+            LinearLayout.LayoutParams(dp(44), dp(44)))
+        val title = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), 0, 0, 0)
         }
-        titles.addView(TextView(this).apply {
-            text = "STAR DEVELOPER AI"
-            textSize = 17f
+        title.addView(TextView(this).apply {
+            text = "New Chat"
+            textSize = 18f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
         })
-        titles.addView(TextView(this).apply {
-            text = "AI Coding Workspace"
-            textSize = 12f
+        title.addView(TextView(this).apply {
+            text = "STAR DEVELOPER AI"
+            textSize = 10f
+            letterSpacing = 0.7f
             setTextColor(muted)
         })
-        row.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
-        val status = TextView(this).apply {
-            text = "●  SERVER"
-            textSize = 10f
-            setTextColor(Color.rgb(89, 220, 156))
-            background = rounded(Color.rgb(20, 55, 53), 30)
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-        }
-        row.addView(status)
+        row.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(actionButton("◷", "Open saved sessions") { showChatHistory() },
+            LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(7) })
+        row.addView(actionButton("＋", "Start a new chat") { startNewChat() },
+            LinearLayout.LayoutParams(dp(42), dp(42)))
         return row
+    }
+
+    private fun startNewChat() {
+        if (chatHistory.any { it.optString("role") == "user" }) saveCurrentConversation()
+        chatHistory.clear()
+        messages.removeAllViews()
+        currentConversationId = "chat-" + System.currentTimeMillis()
+        val greeting = "السلام علیکم! میں STAR DEVELOPER AI ہوں۔ آپ کس قسم کا سافٹ ویئر یا کوڈ بنانا چاہتے ہیں؟"
+        chatHistory.add(JSONObject().put("role", "assistant").put("content", greeting))
+        latestAssistantResponse = greeting
+        addMessage("assistant", greeting)
+        prompt.setText("")
+        Toast.makeText(this, "نئی گفتگو شروع ہوگئی", Toast.LENGTH_SHORT).show()
     }
 
     private fun welcomeCard(): View {
