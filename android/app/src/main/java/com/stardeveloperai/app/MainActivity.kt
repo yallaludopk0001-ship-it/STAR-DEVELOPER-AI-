@@ -81,11 +81,11 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(18), dp(14), dp(18), dp(12))
+            setPadding(dp(16), dp(10), dp(16), dp(8))
         }
         root.addView(header())
-        root.addView(sectionLabel("YOUR AI DEVELOPMENT WORKSPACE"), margin(top = 22, bottom = 10))
-        root.addView(welcomeCard(), margin(bottom = 16))
+        root.addView(sectionLabel("YOUR AI DEVELOPMENT WORKSPACE"), margin(top = 10, bottom = 6))
+        root.addView(welcomeCard(), margin(bottom = 9))
 
         val chatTitle = TextView(this).apply {
             text = "AI Assistant"
@@ -93,7 +93,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
         }
-        root.addView(chatTitle, margin(bottom = 10))
+        root.addView(chatTitle, margin(bottom = 6))
 
         scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -113,7 +113,7 @@ class MainActivity : Activity() {
         latestAssistantResponse = greeting
         chatHistory.add(JSONObject().put("role", "assistant").put("content", greeting))
 
-        root.addView(sectionLabel("QUICK ACTIONS"), margin(top = 8, bottom = 8))
+        root.addView(sectionLabel("QUICK ACTIONS"), margin(top = 6, bottom = 5))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(actionButton("✦  Generate code", "میرے لیے ایک نیا کوڈ پروجیکٹ بنائیں"), LinearLayout.LayoutParams(0, dp(42), 1f))
         actions.addView(actionButton("⌘  Fix a bug", "مجھے کوڈ کی غلطی تلاش کرکے درست کرنے میں مدد دیں"), LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
@@ -138,7 +138,7 @@ class MainActivity : Activity() {
         toolsRow.addView(toolButton("⇩  Export ZIP") { exportProject() })
         toolsRow.addView(toolButton("⚙  Backend Settings") { showBackendSettings() })
         toolScroll.addView(toolsRow)
-        root.addView(toolScroll, margin(bottom = 8))
+        root.addView(toolScroll, margin(bottom = 5))
 
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -193,15 +193,15 @@ class MainActivity : Activity() {
             setOnClickListener { sendMessage() }
         }
         composer.addView(send, LinearLayout.LayoutParams(dp(48), dp(46)))
-        root.addView(composer, margin(top = 12))
+        root.addView(composer, margin(top = 7))
 
         val footer = TextView(this).apply {
             text = "STAR DEVELOPER AI  •  BUILD YOUR IDEAS"
             textSize = 10f
-            letterSpacing = 1.1f
+            letterSpacing = 0.25f
             gravity = Gravity.CENTER
             setTextColor(muted)
-            setPadding(0, dp(12), 0, dp(2))
+            setPadding(0, dp(6), 0, 0)
         }
         root.addView(footer)
         setContentView(root)
@@ -264,57 +264,47 @@ class MainActivity : Activity() {
     private fun welcomeCard(): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(31, 54, 103), Color.rgb(24, 35, 66))).apply { cornerRadius = dp(20).toFloat() }
+            setPadding(dp(15), dp(13), dp(15), dp(12))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(31, 54, 103), Color.rgb(24, 35, 66))
+            ).apply { cornerRadius = dp(18).toFloat() }
         }
         card.addView(TextView(this).apply {
             text = "Your ideas. Built with AI."
-            textSize = 22f
+            textSize = 19f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
         })
         card.addView(TextView(this).apply {
-            text = "Code لکھیں، bugs حل کریں اور اپنے اگلے پروجیکٹ کی منصوبہ بندی کریں۔"
-            textSize = 13f
+            text = "Code لکھیں، bugs حل کریں اور اپنے پروجیکٹس بنائیں۔"
+            textSize = 12f
             setTextColor(Color.rgb(211, 222, 245))
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(4), 0, dp(8))
         })
-        val metrics = LinearLayout(this).apply {
+        val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(16), 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
         }
-        fun metric(value: String, caption: String): View {
-            val tile = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = rounded(Color.rgb(35, 54, 91), 12)
-                setPadding(dp(10), dp(9), dp(8), dp(9))
-            }
-            tile.addView(TextView(this).apply {
-                text = value
-                textSize = 17f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-            })
-            tile.addView(TextView(this).apply {
-                text = caption
-                textSize = 9f
-                setTextColor(Color.rgb(211, 222, 245))
-            })
-            return tile
+        val metrics = TextView(this).apply {
+            text = "50 ماڈلز  •  3 AI Agents  •  ZIP Export"
+            textSize = 11f
+            setTextColor(Color.rgb(220, 229, 248))
+            gravity = Gravity.CENTER_VERTICAL
         }
-        metrics.addView(metric("50", "MODEL SLOTS"), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
-        metrics.addView(metric("3", "AI AGENTS"), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
-        metrics.addView(metric("ZIP", "PROJECT EXPORT"), LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(metrics)
+        bottomRow.addView(metrics, LinearLayout.LayoutParams(0, dp(38), 1f))
         val serverCheck = Button(this).apply {
-            text = "CHECK BACKEND STATUS"
+            text = "سرور چیک"
             textSize = 10f
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = rounded(Color.rgb(48, 83, 164), 10)
+            setPadding(dp(8), 0, dp(8), 0)
+            minHeight = dp(36)
             setOnClickListener { checkBackendStatus() }
         }
-        card.addView(serverCheck, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(12) })
+        bottomRow.addView(serverCheck, LinearLayout.LayoutParams(-2, dp(36)))
+        card.addView(bottomRow)
         return card
     }
 
