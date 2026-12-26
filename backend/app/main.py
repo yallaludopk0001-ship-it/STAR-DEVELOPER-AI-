@@ -148,6 +148,8 @@ async def chat_stream(payload: ChatRequest):
     ai_router = getattr(app.state, "ai_router", None)
     if ai_router is None or not ai_router.providers:
         raise HTTPException(status_code=503, detail="No AI providers are configured")
+    if payload.provider and payload.provider not in ai_router.providers:
+        raise HTTPException(status_code=404, detail="Requested provider is not configured")
     messages = [message.model_dump() for message in payload.messages]
     messages = apply_language_instruction(messages)
     selection = ai_router.select_model(payload.task_type, payload.provider)
@@ -170,7 +172,11 @@ async def chat_stream(payload: ChatRequest):
             yield "data: " + json.dumps({"done": True}) + "\n\n"
         except Exception as exc:
             provider._handle_error(exc)
-            yield "data: " + json.dumps({"error": str(exc)[:500]}, ensure_ascii=False) + "\n\n"
+            # Do not expose raw upstream errors, which may contain account or request details.
+            yield "data: " + json.dumps({
+                "error": "AI provider request failed. Check the backend logs or try another provider.",
+                "provider": provider_name,
+            }, ensure_ascii=False) + "\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
