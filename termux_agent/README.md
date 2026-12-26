@@ -1,35 +1,55 @@
-# STAR DEVELOPER AI — Termux Agent
+# STAR DEVELOPER AI — Termux Remote Agent
 
-This is a restricted MCP development agent, not a remote shell.
+The remote agent uses an outbound-only polling model. The phone initiates HTTPS requests to the relay; no inbound shell port is opened on the phone.
 
-## Capabilities
+## Components
 
-- Read Git status and diff summary.
-- List project file paths.
-- Compile three explicitly allowlisted Python files.
-- Run the existing backend pytest directory, if present.
-- Run only three fixed Android Gradle task groups: task listing, unit tests, and debug APK assembly.
+- `server.py`: restricted local MCP tools for a directly connected MCP client.
+- `relay_client.py`: outbound polling worker for a deployed STAR backend relay.
+- `backend/app/remote_agent.py`: authenticated task queue API.
 
-It does not expose arbitrary shell execution, arbitrary file editing, deletion, package installation, API keys, or commands outside the project directory.
+## Relay configuration
 
-## Install on Termux
+Set two different random secrets, each at least 32 characters:
 
-From the repository root:
+- `REMOTE_AGENT_TOKEN`: used only by the paired Termux agent to claim and submit tasks.
+- `REMOTE_AGENT_ADMIN_TOKEN`: used by the trusted controller to enqueue tasks and read results.
 
-    python -m pip install -r termux_agent/requirements.txt
+Never commit these values, paste them into chat, or reuse your AI-provider API keys. Store them as server environment variables. The relay must be deployed behind HTTPS with valid TLS. Do not expose a local backend or an unauthenticated tunnel.
+
+The backend creates `backend/app/data/remote_agent.sqlite3` by default. Keep this file persistent and back it up; do not place it in Git.
+
+## Termux setup
+
+From the project root:
+
+    python -m venv termux_agent/.venv
+    termux_agent/.venv/bin/python -m pip install -r termux_agent/requirements.txt
+
+For local MCP mode:
+
     export STAR_PROJECT_ROOT="$HOME/STAR-DEVELOPER-AI-"
-    python termux_agent/server.py
+    termux_agent/.venv/bin/python termux_agent/server.py
 
-The server uses MCP stdio. Keep stdout reserved for protocol messages.
+For relay mode, configure the URL and device token in the Termux session without sharing them:
 
-## Connection limitation
+    export STAR_PROJECT_ROOT="$HOME/STAR-DEVELOPER-AI-"
+    export STAR_REMOTE_AGENT_URL="https://YOUR-HTTPS-RELAY-HOST"
+    export REMOTE_AGENT_TOKEN="YOUR_DEVICE_TOKEN"
+    termux_agent/.venv/bin/python termux_agent/relay_client.py
 
-Running this server locally does not make it reachable from ChatGPT by itself. ChatGPT requires a supported remote MCP connection or Secure MCP Tunnel. Custom MCP app availability depends on the ChatGPT workspace/account; current documentation lists Business and Enterprise/Edu on ChatGPT web. A local MCP server is not directly reachable from ChatGPT.
+Use `--once` to poll once and exit.
 
-Do not expose this process through an unauthenticated public tunnel. Use only an officially supported, authenticated Secure MCP Tunnel or a separately reviewed HTTPS deployment with strong authentication.
+## Allowed actions
 
-## Safety model
+- Git status and diff summary.
+- Project file path listing.
+- Python compile for three exact backend files.
+- Existing backend pytest suite.
+- Fixed Android Gradle task listing, unit tests, and debug APK assembly.
 
-The agent resolves STAR_PROJECT_ROOT once at startup and uses fixed subprocess argument arrays with shell=False. It inherits only a small environment allowlist and truncates output. The Python compile tool accepts only three exact paths. Gradle accepts only fixed task groups.
+No arbitrary shell command, file write, delete, or package installation is accepted. Test and Gradle actions require the person at the phone to type `YES` at the Termux prompt. All subprocess calls use argument arrays and `shell=False`.
 
-Build/test operations can consume battery, storage, network bandwidth, and data. Invoke them deliberately.
+## Current limitation
+
+The API and polling client are code components; they are not a public deployment by themselves. Before a real remote session, deploy the backend securely, set both secrets on the server, set the device token on Termux, and validate the connection. ChatGPT still needs a supported connector/tool integration to enqueue tasks directly; merely running the phone agent does not grant ChatGPT network access to it.
