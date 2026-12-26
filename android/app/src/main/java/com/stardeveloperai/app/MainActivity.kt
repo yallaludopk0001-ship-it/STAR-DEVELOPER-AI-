@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import java.util.Locale
+import java.io.File
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -461,7 +462,94 @@ class MainActivity : Activity() {
         bottomRow.addView(serverCheck, LinearLayout.LayoutParams(-2, dp(36)))
         card.addView(bottomRow)
         card.addView(systemStatusRow(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        card.addView(projectOverviewCard(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         return card
+    }
+
+    private fun projectOverviewCard(): View {
+        val projectsRoot = File(filesDir, "STARProjects")
+        val projects = projectsRoot.listFiles()?.filter { it.isDirectory }
+            ?.sortedByDescending { it.lastModified() } ?: emptyList()
+        var fileCount = 0
+        var folderCount = 0
+        var totalBytes = 0L
+        try {
+            if (projectsRoot.exists()) {
+                projectsRoot.walkTopDown().forEach { entry ->
+                    if (entry.isDirectory) folderCount++ else {
+                        fileCount++
+                        totalBytes += entry.length()
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11), dp(9), dp(11), dp(9))
+            background = rounded(Color.rgb(13, 20, 43), 13)
+        }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heading.addView(TextView(this).apply {
+            text = "PROJECT OVERVIEW"
+            textSize = 9f
+            letterSpacing = 0.7f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.rgb(190, 177, 255))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(TextView(this).apply {
+            text = "OPEN FILES  ›"
+            textSize = 9f
+            setTextColor(Color.rgb(165, 133, 255))
+            isClickable = true
+            setOnClickListener { startActivity(Intent(this@MainActivity, ProjectFilesActivity::class.java)) }
+        })
+        card.addView(heading)
+        val summary = TextView(this).apply {
+            text = "${projects.size} projects  •  ${fileCount} files  •  ${folderCount} folders  •  ${formatBytes(totalBytes)}"
+            textSize = 11f
+            setTextColor(Color.rgb(220, 229, 248))
+            setPadding(0, dp(6), 0, dp(5))
+        }
+        card.addView(summary)
+        if (projects.isEmpty()) {
+            card.addView(TextView(this).apply {
+                text = "ابھی کوئی پروجیکٹ موجود نہیں — Project Builder سے پہلا پروجیکٹ بنائیں۔"
+                textSize = 10f
+                setTextColor(muted)
+            })
+        } else {
+            projects.take(3).forEach { project ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(4), 0, dp(4))
+                    isClickable = true
+                    setOnClickListener { startActivity(Intent(this@MainActivity, ProjectFilesActivity::class.java)) }
+                }
+                row.addView(TextView(this).apply {
+                    text = "▣  " + project.name
+                    textSize = 11f
+                    setTextColor(Color.WHITE)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(TextView(this).apply {
+                    text = java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(project.lastModified()))
+                    textSize = 9f
+                    setTextColor(muted)
+                })
+                card.addView(row)
+            }
+        }
+        return card
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        if (bytes < 1024L * 1024L) return String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+        if (bytes < 1024L * 1024L * 1024L) return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+        return String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
     }
 
     private fun systemStatusRow(): View {
