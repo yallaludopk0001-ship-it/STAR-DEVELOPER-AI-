@@ -26,6 +26,7 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class ChatActivity : Activity() {
     private val bg = Color.rgb(7, 9, 22)
@@ -273,7 +274,8 @@ class ChatActivity : Activity() {
         val title = history.firstOrNull { it.optString("role") == "user" }
             ?.optString("content")?.take(80) ?: "New conversation"
         val body = JSONObject().put("id", conversationId).put("title", title).put("messages", messages)
-        executor.execute {
+
+        val saveTask = Runnable {
             try {
                 val conn = (URL(backendUrl() + "/api/v1/conversations").openConnection() as HttpURLConnection).apply {
                     requestMethod = "PUT"
@@ -283,9 +285,22 @@ class ChatActivity : Activity() {
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
                 conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
-                conn.responseCode
+                val code = conn.responseCode
                 conn.disconnect()
-            } catch (_: Exception) { }
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            } catch (error: Exception) {
+                if (!isFinishing && !isDestroyed) runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "گفتگو محفوظ نہیں ہو سکی: ${error.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        try {
+            executor.execute(saveTask)
+        } catch (_: RejectedExecutionException) {
+            // If the screen is closing while a reply finishes, still persist the snapshot.
+            Thread(saveTask, "star-chat-save").start()
         }
     }
 
