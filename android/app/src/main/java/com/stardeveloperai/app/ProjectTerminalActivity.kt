@@ -151,7 +151,8 @@ class ProjectTerminalActivity : Activity() {
                     val target = args.firstOrNull()?.let { resolve(it) }
                     if (target == null || !isInside(target) || target == rootDir || !target.exists()) appendLine("Target not found or access denied.")
                     else if (target.isDirectory && target.listFiles()?.isNotEmpty() == true) appendLine("Folder is not empty.")
-                    else { target.delete(); appendLine("Deleted: " + target.name) }
+                    else if (target.delete()) appendLine("Deleted: " + target.name)
+                    else appendLine("Delete failed: item could not be removed.")
                 }
                 "mv", "rename" -> {
                     if (args.size != 2) appendLine("Usage: mv <source> <destination>")
