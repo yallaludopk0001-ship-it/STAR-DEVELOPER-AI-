@@ -418,8 +418,14 @@ class ChatActivity : Activity() {
                             .setPositiveButton("OK", null).show()
                         return@runOnUiThread
                     }
-                    val rows = (0 until items.length()).map { items.getJSONObject(it) }
-                    var filtered = rows
+                    val rows = (0 until items.length()).map { items.getJSONObject(it) }.toMutableList()
+                    var filtered = rows.toList()
+                    fun sessionLabel(item: JSONObject): String {
+                        val title = item.optString("title", "Conversation")
+                        val updated = item.optString("updated_at")
+                            .replace("T", " ").replace("Z", " UTC").take(19)
+                        return if (updated.isBlank()) title else "$title\n$updated"
+                    }
                     val search = EditText(this).apply {
                         hint = "گفتگو تلاش کریں..."
                         setTextColor(Color.WHITE)
@@ -428,13 +434,13 @@ class ChatActivity : Activity() {
                         background = rounded(panel, 10)
                     }
                     val list = ListView(this)
-                    val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1,
-                        rows.map { it.optString("title", "Conversation") }.toMutableList())
+                    val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_2,
+                        android.R.id.text1, rows.map { sessionLabel(it) }.toMutableList())
                     list.adapter = adapter
                     fun refresh(query: String) {
                         filtered = rows.filter { it.optString("title").contains(query, true) }
                         adapter.clear()
-                        adapter.addAll(filtered.map { it.optString("title", "Conversation") })
+                        adapter.addAll(filtered.map { sessionLabel(it) })
                         adapter.notifyDataSetChanged()
                     }
                     search.addTextChangedListener(object : android.text.TextWatcher {
@@ -454,10 +460,55 @@ class ChatActivity : Activity() {
                         filtered.getOrNull(position)?.let { loadConversation(it.optString("id")) }
                         dialog.dismiss()
                     }
+                    list.setOnItemLongClickListener { _, _, position, _ ->
+                        val selected = filtered.getOrNull(position)
+                        if (selected != null) {
+                            AlertDialog.Builder(this)
+                                .setTitle("Delete conversation?")
+                                .setMessage("یہ گفتگو مستقل طور پر حذف ہو جائے گی۔")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete") { _, _ ->
+                                    deleteConversation(selected.optString("id")) {
+                                        rows.remove(selected)
+                                        refresh(search.text.toString())
+                                    }
+                                }
+                                .show()
+                        }
+                        true
+                    }
                     dialog.show()
                 }
             } catch (error: Exception) {
                 runOnUiThread { Toast.makeText(this, "Sessions load نہیں ہو سکے: ${error.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun deleteConversation(id: String, onDeleted: () -> Unit) {
+        executor.execute {
+            try {
+                val conn = (URL(backendUrl() + "/api/v1/conversations/" + android.net.Uri.encode(id))
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 10000
+                    readTimeout = 20000
+                }
+                val code = conn.responseCode
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        onDeleted()
+                        Toast.makeText(this, "گفتگو حذف کر دی گئی۔", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "گفتگو حذف نہیں ہو سکی: ${error.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
     }
