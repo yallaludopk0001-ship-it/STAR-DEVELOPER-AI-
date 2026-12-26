@@ -200,7 +200,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(15, 19, 39), 17)
             setPadding(dp(3), dp(4), dp(3), dp(4))
         }
-        bottomBar.addView(bottomNavButton("⌂", "Home") { startNewChat() }, LinearLayout.LayoutParams(0, dp(47), 1f))
+        bottomBar.addView(bottomNavButton("⌂", "Home", active = true) { startNewChat() }, LinearLayout.LayoutParams(0, dp(47), 1f))
         bottomBar.addView(bottomNavButton("▤", "Sessions") { showChatHistory() }, LinearLayout.LayoutParams(0, dp(47), 1f))
         bottomBar.addView(bottomNavButton("▦", "Pages") { startActivity(Intent(this, AIWorkspaceActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(47), 1f))
         bottomBar.addView(bottomNavButton("▣", "Files") { startActivity(Intent(this, ProjectFilesActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(47), 1f))
@@ -278,25 +278,35 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
 
-    private fun bottomNavButton(symbol: String, label: String, action: () -> Unit): View {
+    private fun bottomNavButton(
+        symbol: String,
+        label: String,
+        active: Boolean = false,
+        action: () -> Unit
+    ): View {
+        val activeTint = Color.rgb(190, 160, 255)
         val item = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
+            background = if (active) rounded(Color.rgb(43, 31, 77), 13) else rounded(Color.TRANSPARENT, 13)
+            setPadding(dp(2), dp(4), dp(2), dp(4))
             setOnClickListener { action() }
         }
         item.addView(TextView(this).apply {
             text = symbol
-            textSize = 16f
+            textSize = 17f
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(143, 170, 235))
+            setTextColor(if (active) activeTint else Color.rgb(143, 170, 235))
         })
         item.addView(TextView(this).apply {
             text = label
             textSize = 9f
+            letterSpacing = 0.1f
             gravity = Gravity.CENTER
-            setTextColor(muted)
+            setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+            setTextColor(if (active) activeTint else muted)
         })
         return item
     }
