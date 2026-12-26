@@ -373,8 +373,8 @@ class CodeEditorActivity : Activity() {
         }
         if (requestCode != 7401) return
         try {
-            val content = contentResolver.openInputStream(uri)?.use {
-                it.readBytes().toString(StandardCharsets.UTF_8)
+            val content = contentResolver.openInputStream(uri)?.use { stream ->
+                readLimited(stream, 2 * 1024 * 1024).toString(StandardCharsets.UTF_8)
             } ?: throw IllegalStateException("فائل نہیں کھل سکی")
             val displayName = contentResolver.query(
                 uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
@@ -390,6 +390,20 @@ class CodeEditorActivity : Activity() {
         } catch (e: Exception) {
             Toast.makeText(this, "فائل کھولنے میں مسئلہ: ${e.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun readLimited(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > maxBytes) throw IllegalArgumentException("Editor میں صرف 2 MB تک کی فائل کھل سکتی ہے۔")
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
     }
 
     private fun applySyntaxHighlighting(editable: Editable) {
