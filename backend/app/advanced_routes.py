@@ -74,7 +74,7 @@ class MemoryRequest(BaseModel):
 
 class ExportRequest(BaseModel):
     project_name: str = Field(default="star-project", min_length=1, max_length=80, pattern="^[a-zA-Z0-9_-]+$")
-    files: dict[str, str] = Field(min_length=1, max_length=100)
+    files: dict[str, str] = Field(min_length=1, max_length=500)
 
 
 @router.post("/projects/generate")
@@ -116,6 +116,7 @@ async def generate_project(payload: ProjectBuildRequest, request: Request):
 @router.post("/projects/export")
 async def export_project(payload: ExportRequest):
     output = io.BytesIO()
+    total_bytes = 0
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, content in payload.files.items():
             path = PurePosixPath(name)
@@ -123,7 +124,11 @@ async def export_project(payload: ExportRequest):
                 raise HTTPException(status_code=422, detail=f"Unsafe project path: {name}")
             if not isinstance(content, str):
                 raise HTTPException(status_code=422, detail="All file contents must be text")
-            archive.writestr(f"{payload.project_name}/{path.as_posix()}", content)
+            encoded = content.encode("utf-8")
+            total_bytes += len(encoded)
+            if len(encoded) > 2 * 1024 * 1024 or total_bytes > 10 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="Project export limit is 2 MB per file and 10 MB total")
+            archive.writestr(f"{payload.project_name}/{path.as_posix()}", encoded)
     output.seek(0)
     return StreamingResponse(output, media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{payload.project_name}.zip"'})
