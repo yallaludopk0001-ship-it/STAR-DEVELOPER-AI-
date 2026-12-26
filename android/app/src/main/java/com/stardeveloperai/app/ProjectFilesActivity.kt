@@ -139,7 +139,7 @@ class ProjectFilesActivity : Activity() {
         selectedItems.removeAll { !it.exists() || it.parentFile?.canonicalFile != currentDir.canonicalFile }
         updateSelectionAction()
         val query = if (::searchInput.isInitialized) searchInput.text.toString().trim() else ""
-        val allEntries = currentDir.listFiles()?.toList() ?: emptyList()
+        val allEntries = currentDir.listFiles()?.filter { isSafeChild(it) } ?: emptyList()
         val filtered = allEntries.filter { it.name.contains(query, ignoreCase = true) }
         val entries = when (sortMode) {
             1 -> filtered.sortedWith(compareBy<File>({ !it.isDirectory }, { -it.lastModified() }))
@@ -188,30 +188,6 @@ class ProjectFilesActivity : Activity() {
                 setOnClickListener { showItemActions(file) }
             }
             row.addView(more)
-            if (file.isFile) {
-                val edit = Button(this).apply {
-                    text = "Edit"
-                    textSize = 10f
-                    isAllCaps = false
-                    setTextColor(Color.WHITE)
-                    background = rounded(Color.rgb(42, 83, 139), 9)
-                    setOnClickListener {
-                        val relative = file.relativeTo(rootDir).path
-                        startActivity(Intent(this@ProjectFilesActivity, CodeEditorActivity::class.java)
-                            .putExtra("project_relative_path", relative))
-                    }
-                }
-                row.addView(edit)
-            }
-            val delete = Button(this).apply {
-                text = "Delete"
-                textSize = 10f
-                isAllCaps = false
-                setTextColor(Color.WHITE)
-                background = rounded(Color.rgb(112, 43, 59), 9)
-                setOnClickListener { confirmDelete(file) }
-            }
-            row.addView(delete)
             listing.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
     }
@@ -225,13 +201,27 @@ class ProjectFilesActivity : Activity() {
     }
 
     private fun showItemActions(file: File) {
-        val options = arrayOf("Rename", "Copy to folder", "Move to folder", "Delete")
+        val options = if (file.isFile) arrayOf("Edit file", "Rename", "Copy to folder", "Move to folder", "Delete") else arrayOf("Rename", "Copy to folder", "Move to folder", "Delete")
         AlertDialog.Builder(this).setTitle(file.name).setItems(options) { _, which ->
-            when (which) {
-                0 -> renameItem(file)
-                1 -> chooseDestination(file, false)
-                2 -> chooseDestination(file, true)
-                3 -> confirmDelete(file)
+            if (file.isFile) {
+                when (which) {
+                    0 -> {
+                        val relative = file.relativeTo(rootDir).path
+                        startActivity(Intent(this@ProjectFilesActivity, CodeEditorActivity::class.java)
+                            .putExtra("project_relative_path", relative))
+                    }
+                    1 -> renameItem(file)
+                    2 -> chooseDestination(file, false)
+                    3 -> chooseDestination(file, true)
+                    4 -> confirmDelete(file)
+                }
+            } else {
+                when (which) {
+                    0 -> renameItem(file)
+                    1 -> chooseDestination(file, false)
+                    2 -> chooseDestination(file, true)
+                    3 -> confirmDelete(file)
+                }
             }
         }.show()
     }
