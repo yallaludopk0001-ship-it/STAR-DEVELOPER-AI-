@@ -13,8 +13,8 @@ import android.widget.TextView
 import java.io.File
 
 class ProjectTerminalActivity : Activity() {
-    private val bg = Color.rgb(8, 12, 22)
-    private val panel = Color.rgb(18, 27, 43)
+    private val bg = Color.rgb(7, 9, 22)
+    private val panel = Color.rgb(14, 20, 36)
     private val green = Color.rgb(100, 230, 150)
     private lateinit var output: TextView
     private lateinit var command: EditText
@@ -33,16 +33,16 @@ class ProjectTerminalActivity : Activity() {
             setBackgroundColor(bg)
         }
         root.addView(TextView(this).apply {
-            text = "STAR PROJECT TERMINAL"
-            textSize = 19f
+            text = "✦  PROJECT TERMINAL"
+            textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
         root.addView(TextView(this).apply {
             text = "محفوظ ٹرمینل • صرف STARProjects فولڈر"
-            textSize = 12f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, dp(5), 0, dp(12))
+            textSize = 11f
+            setTextColor(Color.rgb(157, 169, 198))
+            setPadding(0, dp(5), 0, dp(14))
         })
         val scroll = ScrollView(this).apply {
             setBackground(rounded(panel, 12))
@@ -53,7 +53,7 @@ class ProjectTerminalActivity : Activity() {
             typeface = Typeface.MONOSPACE
             setTextColor(green)
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            text = "STAR Terminal v1.0\nType help to see available commands.\n\n"
+            text = "STAR TERMINAL  /  SAFE MODE\n────────────────────────\nWelcome to STAR Developer Studio.\nType help to see available commands.\n\n"
         }
         scroll.addView(output)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -63,7 +63,7 @@ class ProjectTerminalActivity : Activity() {
             setTextColor(Color.WHITE)
             typeface = Typeface.MONOSPACE
             setSingleLine(true)
-            setBackground(rounded(panel, 10))
+            setBackground(rounded(panel, 12))
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         root.addView(command, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -71,13 +71,13 @@ class ProjectTerminalActivity : Activity() {
         buttons.addView(Button(this).apply {
             text = "RUN"
             setTextColor(Color.WHITE)
-            setBackground(rounded(Color.rgb(45, 105, 75), 10))
+            setBackground(rounded(Color.rgb(34, 111, 83), 11))
             setOnClickListener { runCommand() }
         }, LinearLayout.LayoutParams(0, dp(46), 1f))
         buttons.addView(Button(this).apply {
             text = "CLEAR"
             setTextColor(Color.WHITE)
-            setBackground(rounded(Color.rgb(48, 61, 85), 10))
+            setBackground(rounded(Color.rgb(42, 51, 78), 11))
             setOnClickListener { output.text = ""; appendLine("Terminal cleared.") }
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
         root.addView(buttons, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
