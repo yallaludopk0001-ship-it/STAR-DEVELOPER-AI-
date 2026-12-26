@@ -331,14 +331,30 @@ class ProjectFilesActivity : Activity() {
         var count = 0
         var bytes = 0L
         fun copy(from: File, to: File, depth: Int) {
+            check(!Thread.currentThread().isInterrupted) { "Transfer cancelled." }
             require(depth <= 12) { "Folder nesting limit exceeded." }
+            require(isSafeChild(from)) { "Source contains an unsafe linked path." }
+            require(isSafeChild(to)) { "Destination path is outside project storage." }
             if (from.isDirectory) {
                 check(to.mkdir()) { "Cannot create folder." }
-                (from.listFiles() ?: error("Cannot read folder.")).forEach { copy(it, File(to, it.name), depth + 1) }
+                (from.listFiles() ?: error("Cannot read folder.")).forEach { child ->
+                    check(!Thread.currentThread().isInterrupted) { "Transfer cancelled." }
+                    copy(child, File(to, child.name), depth + 1)
+                }
             } else {
                 count++; bytes += from.length()
                 require(count <= 1000 && bytes <= 20L * 1024 * 1024) { "Copy limit: 1000 files / 20 MB." }
-                from.inputStream().use { input -> to.outputStream().use { output -> input.copyTo(output) } }
+                from.inputStream().use { input ->
+                    to.outputStream().use { output ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            check(!Thread.currentThread().isInterrupted) { "Transfer cancelled." }
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                }
             }
         }
         copy(source, target, 0)
