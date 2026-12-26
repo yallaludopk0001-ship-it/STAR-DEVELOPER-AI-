@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -24,6 +25,8 @@ class ProjectFilesActivity : Activity() {
     private lateinit var location: TextView
     private lateinit var currentDir: File
     private lateinit var rootDir: File
+    private val selectedItems = linkedSetOf<File>()
+    private lateinit var selectionAction: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +58,9 @@ class ProjectFilesActivity : Activity() {
         actions.addView(action("New File") { createItem(false) }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(action("New Folder") { createItem(true) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(7) })
         root.addView(actions)
-        root.addView(action("Open Terminal Here") {
+        selectionAction = action("Manage selected (0)") { showSelectionActions() }
+        selectionAction.isEnabled = false
+        root.addView(selectionAction, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })        root.addView(action("Open Terminal Here") {
             val relative = currentDir.relativeTo(rootDir).path
             startActivity(Intent(this, ProjectTerminalActivity::class.java).putExtra("project_relative_dir", relative))
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
@@ -95,6 +100,8 @@ class ProjectFilesActivity : Activity() {
     private fun refresh() {
         location.text = "Internal project storage / " + currentDir.relativeTo(rootDir).path.let { if (it == ".") "Projects" else it }
         listing.removeAllViews()
+        selectedItems.removeAll { !it.exists() || it.parentFile?.canonicalFile != currentDir.canonicalFile }
+        updateSelectionAction()
         val entries = currentDir.listFiles()?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
             ?: emptyList()
         if (entries.isEmpty()) {
@@ -120,8 +127,25 @@ class ProjectFilesActivity : Activity() {
                 setOnClickListener { openEntry(file) }
                 setOnLongClickListener { confirmDelete(file); true }
             }
+            val check = CheckBox(this).apply {
+                buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(174, 151, 255))
+                isChecked = selectedItems.contains(file)
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selectedItems.add(file) else selectedItems.remove(file)
+                    updateSelectionAction()
+                }
+            }
+            row.addView(check)
             row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
-            if (file.isFile) {
+            val more = Button(this).apply {
+                text = "•••"
+                textSize = 12f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = rounded(Color.rgb(55, 62, 91), 9)
+                setOnClickListener { showItemActions(file) }
+            }
+            row.addView(more)            if (file.isFile) {
                 val edit = Button(this).apply {
                     text = "Edit"
                     textSize = 10f
@@ -148,6 +172,121 @@ class ProjectFilesActivity : Activity() {
             listing.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
     }
+
+    private fun updateSelectionAction() {
+        if (::selectionAction.isInitialized) {
+            selectionAction.text = "Manage selected (" + selectedItems.size + ")"
+            selectionAction.isEnabled = selectedItems.isNotEmpty()
+            selectionAction.alpha = if (selectedItems.isEmpty()) 0.55f else 1f
+        }
+    }
+
+    private fun showItemActions(file: File) {
+        val options = arrayOf("Rename", "Copy to folder", "Move to folder", "Delete")
+        AlertDialog.Builder(this).setTitle(file.name).setItems(options) { _, which ->
+            when (which) {
+                0 -> renameItem(file)
+                1 -> chooseDestination(file, false)
+                2 -> chooseDestination(file, true)
+                3 -> confirmDelete(file)
+            }
+        }.show()
+    }
+
+    private fun showSelectionActions() {
+        val options = arrayOf("Copy selected to folder", "Move selected to folder", "Delete selected")
+        AlertDialog.Builder(this).setTitle("${selectedItems.size} selected")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> chooseBulkDestination(false)
+                    1 -> chooseBulkDestination(true)
+                    2 -> confirmBulkDelete()
+                }
+            }.show()
+    }
+
+    private fun renameItem(file: File) {
+        val input = EditText(this).apply { setText(file.name); setTextColor(Color.WHITE); setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        AlertDialog.Builder(this).setTitle("Rename item").setView(input)
+            .setNegativeButton("Cancel", null).setPositiveButton("Rename") { _, _ ->
+                val name = input.text.toString().trim()
+                if (!validName(name)) { toast("Invalid name."); return@setPositiveButton }
+                val target = File(currentDir, name)
+                if (target.exists()) { toast("Destination already exists."); return@setPositiveButton }
+                if (isSafeChild(file) && isSafeChild(target) && file.renameTo(target)) {
+                    selectedItems.remove(file); refresh(); toast("Renamed")
+                } else toast("Rename failed.")
+            }.show()
+    }
+
+    private fun chooseDestination(file: File, move: Boolean) {
+        val folders = listOf(currentDir) + (currentDir.listFiles()?.filter { it.isDirectory } ?: emptyList())
+        val labels = folders.map { if (it == currentDir) "Current folder" else it.name }.toTypedArray()
+        AlertDialog.Builder(this).setTitle(if (move) "Move to folder" else "Copy to folder")
+            .setItems(labels) { _, index -> transferItem(file, folders[index], move) }.show()
+    }
+
+    private fun chooseBulkDestination(move: Boolean) {
+        val folders = listOf(currentDir) + (currentDir.listFiles()?.filter { it.isDirectory } ?: emptyList())
+        val labels = folders.map { if (it == currentDir) "Current folder" else it.name }.toTypedArray()
+        AlertDialog.Builder(this).setTitle(if (move) "Move selected to folder" else "Copy selected to folder")
+            .setItems(labels) { _, index ->
+                val destination = folders[index]
+                val items = selectedItems.toList()
+                var completed = 0
+                items.forEach { if (transferItem(it, destination, move, false)) completed++ }
+                selectedItems.clear(); refresh(); toast("$completed / ${items.size} items processed.")
+            }.show()
+    }
+
+    private fun transferItem(source: File, folder: File, move: Boolean, notify: Boolean = true): Boolean {
+        if (!isSafeChild(source) || !isSafeChild(folder) || !folder.isDirectory) return false
+        val target = File(folder, source.name).canonicalFile
+        if (!isSafeChild(target) || target.exists() || target == source.canonicalFile) {
+            if (notify) toast("Destination exists or is not allowed.")
+            return false
+        }
+        if (source.isDirectory && target.toPath().startsWith(source.canonicalFile.toPath())) return false
+        return try {
+            if (move) source.renameTo(target) else { copyTreeBounded(source, target); true }
+        } catch (_: Exception) { target.deleteRecursively(); false }
+    }
+
+    private fun copyTreeBounded(source: File, target: File) {
+        var count = 0
+        var bytes = 0L
+        fun copy(from: File, to: File, depth: Int) {
+            require(depth <= 12) { "Folder nesting limit exceeded." }
+            if (from.isDirectory) {
+                check(to.mkdir()) { "Cannot create folder." }
+                (from.listFiles() ?: error("Cannot read folder.")).forEach { copy(it, File(to, it.name), depth + 1) }
+            } else {
+                count++; bytes += from.length()
+                require(count <= 1000 && bytes <= 20L * 1024 * 1024) { "Copy limit: 1000 files / 20 MB." }
+                from.inputStream().use { input -> to.outputStream().use { output -> input.copyTo(output) } }
+            }
+        }
+        copy(source, target, 0)
+    }
+
+    private fun confirmBulkDelete() {
+        val items = selectedItems.toList()
+        AlertDialog.Builder(this).setTitle("Delete ${items.size} items?")
+            .setMessage("منتخب فائلیں اور فولڈرز مستقل حذف ہوں گے۔")
+            .setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
+                var deleted = 0
+                items.forEach { if (isSafeChild(it) && it.parentFile?.canonicalFile == currentDir.canonicalFile && it.deleteRecursively()) deleted++ }
+                selectedItems.clear(); refresh(); toast("$deleted / ${items.size} items deleted.")
+            }.show()
+    }
+
+    private fun isSafeChild(file: File): Boolean {
+        val root = rootDir.canonicalFile.toPath()
+        val path = file.canonicalFile.toPath()
+        return path != root && path.startsWith(root)
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     private fun openEntry(file: File) {
         if (file.isDirectory) {
