@@ -22,9 +22,9 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 
 class CodeEditorActivity : Activity() {
-    private val bg = Color.rgb(9, 14, 28)
-    private val panel = Color.rgb(19, 28, 48)
-    private val accent = Color.rgb(83, 129, 255)
+    private val bg = Color.rgb(7, 9, 22)
+    private val panel = Color.rgb(16, 22, 41)
+    private val accent = Color.rgb(126, 55, 255)
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var language: EditText
     private lateinit var filename: EditText
@@ -42,16 +42,17 @@ class CodeEditorActivity : Activity() {
             setBackgroundColor(bg)
         }
         val heading = TextView(this).apply {
-            text = "⌨  AI CODE EDITOR"
-            textSize = 20f
+            text = "⌨  CODE EDITOR"
+            textSize = 23f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         }
         root.addView(heading)
         root.addView(TextView(this).apply {
-            text = "Write, improve and save source code"
-            textSize = 12f
-            setTextColor(Color.LTGRAY)
+            text = "STAR DEVELOPER AI  /  BUILD & EDIT SOURCE"
+            textSize = 9f
+            letterSpacing = 0.8f
+            setTextColor(Color.rgb(177, 151, 235))
         }, params(top = 4, bottom = 12))
 
         language = field("Language (e.g. Kotlin, Python, JavaScript)", "Kotlin")
@@ -75,10 +76,11 @@ class CodeEditorActivity : Activity() {
         root.addView(editorScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         status = TextView(this).apply {
-            text = "Ready • Save locally or ask AI to fix your code"
-            textSize = 11f
-            setTextColor(Color.LTGRAY)
-            setPadding(dp(2), dp(8), dp(2), dp(6))
+            text = "●  READY  •  Save locally or ask AI to review your code"
+            textSize = 10f
+            setTextColor(Color.rgb(157, 190, 177))
+            setPadding(dp(11), dp(10), dp(11), dp(10))
+            background = rounded(Color.rgb(17, 37, 39), 11)
         }
         root.addView(status)
 
@@ -90,7 +92,7 @@ class CodeEditorActivity : Activity() {
             text = "Back to Workspace"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(43, 55, 78))
+            background = rounded(Color.rgb(42, 51, 78), 11)
             setOnClickListener { finish() }
         }
         root.addView(close, params(top = 8))
