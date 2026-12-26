@@ -889,17 +889,18 @@ class CodeEditorActivity : Activity() {
                         ?.takeIf { it.isNotBlank() }
                         ?: BuildConfig.BACKEND_BASE_URL
                     val endpoint = configuredBaseUrl + "/api/v1/code/fix"
-                    connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 15000
                         readTimeout = 180000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     }
-                    activeConnection = connection
-                    connection.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
-                    val http = connection.responseCode
-                    val stream = if (http in 200..299) connection.inputStream else connection.errorStream
+                    connection = conn
+                    activeConnection = conn
+                    conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+                    val http = conn.responseCode
+                    val stream = if (http in 200..299) conn.inputStream else conn.errorStream
                     val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                     if (http !in 200..299) throw IllegalStateException("HTTP $http: $raw")
                     val fixed = JSONObject(raw).optString("corrected_code")
