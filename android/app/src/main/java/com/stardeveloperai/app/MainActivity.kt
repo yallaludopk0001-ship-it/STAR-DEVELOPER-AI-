@@ -44,6 +44,10 @@ class MainActivity : Activity() {
     private lateinit var prompt: EditText
     private lateinit var scroll: ScrollView
     private val networkExecutor = Executors.newSingleThreadExecutor()
+    private val backendPrefs by lazy { getSharedPreferences("star_backend_settings", Context.MODE_PRIVATE) }
+    private fun backendBaseUrl(): String =
+        backendPrefs.getString("base_url", BuildConfig.BACKEND_BASE_URL)?.trim()?.trimEnd('/')
+            ?.takeIf { it.isNotBlank() } ?: BuildConfig.BACKEND_BASE_URL
     private val chatHistory = mutableListOf<JSONObject>()
     private var latestProjectFiles: JSONObject? = null
     private var currentConversationId = "chat-" + System.currentTimeMillis()
@@ -128,6 +132,7 @@ class MainActivity : Activity() {
         toolsRow.addView(toolButton("▤  File Analyzer") { chooseFileToAnalyze() })
         toolsRow.addView(toolButton("▧  Analyze Image") { chooseImageToAnalyze() })
         toolsRow.addView(toolButton("⇩  Export ZIP") { exportProject() })
+        toolsRow.addView(toolButton("⚙  Backend Settings") { showBackendSettings() })
         toolScroll.addView(toolsRow)
         root.addView(toolScroll, margin(bottom = 8))
 
@@ -306,10 +311,64 @@ class MainActivity : Activity() {
         return card
     }
 
-    private fun checkBackendStatus() {
+    private fun showBackendSettings() {
+        val field = EditText(this).apply {
+            hint = "http://127.0.0.1:8000"
+            setText(backendBaseUrl())
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(panel, 12)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "تمام API requests اس سرور پر بھیجی جائیں گی۔ اسی فون کے Termux کے لیے http://127.0.0.1:8000 استعمال کریں۔"
+                setTextColor(muted)
+                textSize = 12f
+                setPadding(0, 0, 0, dp(10))
+            })
+            addView(field, LinearLayout.LayoutParams(-1, -2))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Backend Settings")
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Test Connection", null)
+            .setPositiveButton("Save", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value = field.text.toString().trim().trimEnd('/')
+                val parsed = Uri.parse(value)
+                if ((parsed.scheme != "http" && parsed.scheme != "https") || parsed.host.isNullOrBlank()) {
+                    field.error = "درست URL درج کریں، مثلاً http://127.0.0.1:8000"
+                    return@setOnClickListener
+                }
+                backendPrefs.edit().putString("base_url", value).apply()
+                Toast.makeText(this, "Backend URL محفوظ ہوگیا", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val value = field.text.toString().trim().trimEnd('/')
+                val parsed = Uri.parse(value)
+                if ((parsed.scheme != "http" && parsed.scheme != "https") || parsed.host.isNullOrBlank()) {
+                    field.error = "درست URL درج کریں"
+                } else {
+                    checkBackendStatus(value)
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun checkBackendStatus(baseUrl: String = backendBaseUrl()) {
         networkExecutor.execute {
             try {
-                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/health").openConnection() as HttpURLConnection).apply {
+                val conn = (URL(baseUrl.removeSuffix("/") + "/health").openConnection() as HttpURLConnection).apply {
                     connectTimeout = 8000
                     readTimeout = 8000
                 }
@@ -358,7 +417,7 @@ class MainActivity : Activity() {
         val body = JSONObject().put("id", currentConversationId).put("title", title).put("messages", snapshot)
         networkExecutor.execute {
             try {
-                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection).apply {
+                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection).apply {
                     requestMethod = "PUT"; connectTimeout = 10000; readTimeout = 20000; doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
@@ -372,7 +431,7 @@ class MainActivity : Activity() {
     private fun showChatHistory() {
         networkExecutor.execute {
             try {
-                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection)
+                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection)
                 conn.connectTimeout = 10000
                 conn.readTimeout = 20000
                 val code = conn.responseCode
@@ -448,7 +507,7 @@ class MainActivity : Activity() {
     private fun deleteConversation(id: String) {
         networkExecutor.execute {
             try {
-                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") +
+                val conn = (URL(backendBaseUrl().removeSuffix("/") +
                     "/api/v1/conversations/" + Uri.encode(id)).openConnection() as HttpURLConnection).apply {
                     requestMethod = "DELETE"
                     connectTimeout = 10000
@@ -508,7 +567,7 @@ class MainActivity : Activity() {
     private fun loadConversation(id: String) {
         networkExecutor.execute {
             try {
-                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/conversations/" + Uri.encode(id)).openConnection() as HttpURLConnection)
+                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/conversations/" + Uri.encode(id)).openConnection() as HttpURLConnection)
                 val code = conn.responseCode
                 val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
                 conn.disconnect()
@@ -576,7 +635,7 @@ class MainActivity : Activity() {
                 } ?: "image"
                 val mime = contentResolver.getType(uri) ?: "image/jpeg"
                 val boundary = "----STARIMAGE" + System.currentTimeMillis()
-                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/images/analyze").openConnection() as HttpURLConnection).apply {
+                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/images/analyze").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
                     readTimeout = 180000
@@ -648,7 +707,7 @@ class MainActivity : Activity() {
                     if (cursor.moveToFirst()) cursor.getString(0) else "upload.txt"
                 } ?: "upload.txt"
                 val boundary = "----STARAI" + System.currentTimeMillis()
-                val conn = (URL(BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/files/analyze").openConnection() as HttpURLConnection).apply {
+                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/files/analyze").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"; connectTimeout = 15000; readTimeout = 180000; doOutput = true
                     setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
                 }
@@ -720,7 +779,7 @@ class MainActivity : Activity() {
     private fun apiPost(path: String, body: JSONObject, onSuccess: (JSONObject) -> Unit) {
         networkExecutor.execute {
             try {
-                val base = BuildConfig.BACKEND_BASE_URL.removeSuffix("/")
+                val base = backendBaseUrl().removeSuffix("/")
                 val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
@@ -821,7 +880,7 @@ class MainActivity : Activity() {
     private fun downloadProjectZip(files: JSONObject) {
         networkExecutor.execute {
             try {
-                val base = BuildConfig.BACKEND_BASE_URL.removeSuffix("/")
+                val base = backendBaseUrl().removeSuffix("/")
                 val conn = (URL("$base/api/v1/projects/export").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
@@ -898,7 +957,7 @@ class MainActivity : Activity() {
             val answer = StringBuilder()
             var provider = "AI"
             try {
-                val baseUrl = BuildConfig.BACKEND_BASE_URL.removeSuffix("/")
+                val baseUrl = backendBaseUrl().removeSuffix("/")
                 val connection = (URL("$baseUrl/api/v1/chat/stream").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
