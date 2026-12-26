@@ -79,6 +79,9 @@ class OpenAIProvider(AIProvider):
         with requests.post(f"{self.base_url}/chat/completions", headers=self.headers,
                            json=payload, timeout=kwargs.get("timeout", 180), stream=True) as response:
             self._raise_for_response(response)
+            # Groq may omit a charset; requests can otherwise guess a legacy encoding.
+            # Force UTF-8 before decoding SSE lines so Urdu and other Unicode stay intact.
+            response.encoding = "utf-8"
             for raw_line in response.iter_lines(decode_unicode=True):
                 if not raw_line:
                     continue
