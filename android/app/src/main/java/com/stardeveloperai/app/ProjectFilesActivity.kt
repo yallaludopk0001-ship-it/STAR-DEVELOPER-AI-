@@ -3,6 +3,7 @@ package com.stardeveloperai.app
 import android.app.Activity
 import android.content.Intent
 import android.app.AlertDialog
+import android.app.ProgressDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -18,6 +19,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
 
 class ProjectFilesActivity : Activity() {
     private val bg = Color.rgb(7, 9, 22)
@@ -32,6 +34,8 @@ class ProjectFilesActivity : Activity() {
     private lateinit var searchInput: EditText
     private lateinit var sortAction: Button
     private var sortMode = 0
+    private val fileWorker = Executors.newSingleThreadExecutor()
+    private var transferDialog: ProgressDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -256,7 +260,12 @@ class ProjectFilesActivity : Activity() {
         val folders = destinationFolders()
         val labels = folders.map { it.relativeTo(rootDir).path.ifBlank { "Projects (root)" } }.toTypedArray()
         AlertDialog.Builder(this).setTitle(if (move) "Move to folder" else "Copy to folder")
-            .setItems(labels) { _, index -> transferItem(file, folders[index], move) }.show()
+            .setItems(labels) { _, index ->
+                val destination = folders[index]
+                runTransfer(if (move) "Moving ${file.name}..." else "Copying ${file.name}...") {
+                    if (transferItem(file, destination, move, false)) "Completed." else "Could not process ${file.name}."
+                }
+            }.show()
     }
 
     private fun chooseBulkDestination(move: Boolean) {
@@ -266,10 +275,43 @@ class ProjectFilesActivity : Activity() {
             .setItems(labels) { _, index ->
                 val destination = folders[index]
                 val items = selectedItems.toList()
-                var completed = 0
-                items.forEach { if (transferItem(it, destination, move, false)) completed++ }
-                selectedItems.clear(); refresh(); toast("$completed / ${items.size} items processed.")
+                runTransfer(if (move) "Moving selected items..." else "Copying selected items...") {
+                    var completed = 0
+                    items.forEachIndexed { position, item ->
+                        if (transferItem(item, destination, move, false)) completed++
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                transferDialog?.setMessage("Processing ${position + 1} / ${items.size}...")
+                            }
+                        }
+                    }
+                    selectedItems.clear()
+                    "$completed / ${items.size} items processed."
+                }
             }.show()
+    }
+
+    private fun runTransfer(message: String, operation: () -> String) {
+        if (fileWorker.isShutdown) return
+        transferDialog = ProgressDialog(this).apply {
+            setProgressStyle(ProgressDialog.STYLE_SPINNER)
+            setMessage(message)
+            setCancelable(false)
+            show()
+        }
+        fileWorker.execute {
+            val result = try { operation() } catch (error: Exception) {
+                "Operation failed: ${error.message ?: "Unknown error"}"
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    transferDialog?.dismiss()
+                    transferDialog = null
+                    refresh()
+                    toast(result)
+                }
+            }
+        }
     }
 
     private fun transferItem(source: File, folder: File, move: Boolean, notify: Boolean = true): Boolean {
@@ -441,6 +483,9 @@ class ProjectFilesActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        transferDialog?.dismiss()
+        transferDialog = null
+        fileWorker.shutdownNow()
         super.onDestroy()
     }
 }
