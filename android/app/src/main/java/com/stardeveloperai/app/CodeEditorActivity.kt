@@ -872,7 +872,13 @@ class CodeEditorActivity : Activity() {
                     .put("language", lang)
                     .put("code", source)
                     .put("error", "Review this code, fix bugs and improve reliability. Return only the complete corrected source code.")
-                val endpoint = BuildConfig.BACKEND_BASE_URL.removeSuffix("/") + "/api/v1/code/fix"
+                val configuredBaseUrl = getSharedPreferences("star_backend_settings", MODE_PRIVATE)
+                    .getString("base_url", BuildConfig.BACKEND_BASE_URL)
+                    ?.trim()
+                    ?.trimEnd('/')
+                    ?.takeIf { it.isNotBlank() }
+                    ?: BuildConfig.BACKEND_BASE_URL
+                val endpoint = configuredBaseUrl + "/api/v1/code/fix"
                 val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
