@@ -144,6 +144,16 @@ class CodeEditorActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(36), 1f))
         root.addView(navigationTools, params(bottom = 7))
 
+        val structureTools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        structureTools.addView(secondaryAction("Outline") { showOutline() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(5) })
+        structureTools.addView(secondaryAction("Match Bracket") { matchBracket() },
+            LinearLayout.LayoutParams(0, dp(36), 1f))
+        root.addView(structureTools, params(bottom = 7))
+
         status = TextView(this).apply {
             text = "●  READY  •  Save locally or ask AI to review your code"
             textSize = 10f
@@ -490,6 +500,104 @@ class CodeEditorActivity : Activity() {
             .show()
     }
 
+    private fun showOutline() {
+        val source = code.text.toString()
+        val entries = mutableListOf<Pair<String, Int>>()
+        var offset = 0
+        source.split('\n').forEachIndexed { index, line ->
+            val trimmed = line.trim()
+            val declaration = Regex("""^(?:(?:public|private|protected|internal|export|default|async|static|abstract|final)\s+)*(class|interface|object|fun|def|function|const|let|var|val)\s+([A-Za-z_$][A-Za-z0-9_$]*)""").find(trimmed)
+            if (declaration != null) {
+                val kind = declaration.groupValues[1]
+                val name = declaration.groupValues[2]
+                entries.add(Pair("$kind  $name  •  line ${index + 1}", offset))
+            }
+            offset += line.length + 1
+        }
+        if (entries.isEmpty()) {
+            Toast.makeText(this, "کوئی class، function یا declaration نہیں ملی۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Code Outline • ${entries.size} symbols")
+            .setItems(entries.map { it.first }.toTypedArray()) { _, which ->
+                val position = entries[which].second.coerceIn(0, code.text.length)
+                code.requestFocus()
+                code.setSelection(position)
+                status.text = "Outline • ${entries[which].first}"
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun matchBracket() {
+        val source = code.text.toString()
+        val cursor = code.selectionStart.coerceAtLeast(0)
+        val candidates = listOf(cursor, cursor - 1).filter { it in source.indices }
+        val target = candidates.firstOrNull { source[it] in "()[]{}" }
+        if (target == null) {
+            Toast.makeText(this, "Cursor کو کسی bracket کے ساتھ رکھیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val matching = findBracketPairs(source)[target]
+        if (matching == null) {
+            status.text = "No matching bracket found"
+            Toast.makeText(this, "Matching bracket نہیں ملا۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        code.requestFocus()
+        code.setSelection(matching, matching + 1)
+        val line = source.substring(0, matching).count { it == '\n' } + 1
+        status.text = "Matching bracket • line $line"
+    }
+
+    private fun findBracketPairs(source: String): Map<Int, Int> {
+        val pairs = mutableMapOf<Int, Int>()
+        val stack = mutableListOf<Pair<Char, Int>>()
+        var quote: Char? = null
+        var escaped = false
+        var lineComment = false
+        var blockComment = false
+        var index = 0
+        while (index < source.length) {
+            val ch = source[index]
+            val next = source.getOrNull(index + 1)
+            if (lineComment) {
+                if (ch == '\n') lineComment = false
+                index++
+                continue
+            }
+            if (blockComment) {
+                if (ch == '*' && next == '/') { blockComment = false; index += 2 } else index++
+                continue
+            }
+            if (quote != null) {
+                if (escaped) escaped = false
+                else if (ch == '\\') escaped = true
+                else if (ch == quote) quote = null
+                index++
+                continue
+            }
+            if ((ch == '/' && next == '/') || ch == '#') {
+                lineComment = true
+                index += if (ch == '/' && next == '/') 2 else 1
+                continue
+            }
+            if (ch == '/' && next == '*') { blockComment = true; index += 2; continue }
+            if (ch == '"' || ch == '\'' || ch == '\u0060') { quote = ch; index++; continue }
+            if (ch in "([{") stack.add(Pair(ch, index))
+            else if (ch in ")]}") {
+                val expected = when (ch) { ')' -> '('; ']' -> '['; else -> '{' }
+                if (stack.isNotEmpty() && stack.last().first == expected) {
+                    val opening = stack.removeAt(stack.lastIndex).second
+                    pairs[opening] = index
+                    pairs[index] = opening
+                }
+            }
+            index++
+        }
+        return pairs
+    }
     private fun copyCode() {
         val source = code.text.toString()
         if (source.isBlank()) {
