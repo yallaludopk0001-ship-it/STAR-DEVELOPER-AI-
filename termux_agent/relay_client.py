@@ -1,7 +1,6 @@
 """Outbound HTTPS polling client for the STAR DEVELOPER AI task relay.
 
-Only fixed actions are executable. Potentially code-executing test/build actions
-require a person at the Termux terminal to approve each task.
+Only fixed actions are executable. Test/build actions require local approval.
 """
 from __future__ import annotations
 
@@ -13,6 +12,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 from urllib.parse import quote
 
@@ -20,22 +20,43 @@ ROOT = Path(os.environ.get("STAR_PROJECT_ROOT", "~/STAR-DEVELOPER-AI-")).expandu
 BASE_URL = os.environ.get("STAR_REMOTE_AGENT_URL", "").rstrip("/")
 TOKEN = os.environ.get("REMOTE_AGENT_TOKEN", "")
 MAX_OUTPUT = 12000
+HEARTBEAT_INTERVAL = 30
+
 PYTHON_TARGETS = {
     "backend/app/main.py",
     "backend/app/auth/jwt_auth.py",
     "backend/app/security/validator.py",
 }
 APPROVAL_ACTIONS = {
-    "run_backend_tests",
-    "gradle_tasks",
-    "gradle_unit_tests",
-    "gradle_assemble_debug",
+    "run_backend_tests", "gradle_tasks",
+    "gradle_unit_tests", "gradle_assemble_debug",
 }
 GRADLE_TASKS = {
     "gradle_tasks": [":app:tasks", "--all"],
     "gradle_unit_tests": [":app:testDebugUnitTest"],
     "gradle_assemble_debug": [":app:assembleDebug"],
 }
+
+
+def load_agent_id() -> str:
+    configured = os.environ.get("STAR_REMOTE_AGENT_ID")
+    if configured:
+        return str(uuid.UUID(configured))
+    identity_file = Path.home() / ".config" / "star-developer-ai" / "agent-id"
+    identity_file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        agent_id = str(uuid.UUID(identity_file.read_text().strip()))
+    except (FileNotFoundError, ValueError):
+        agent_id = str(uuid.uuid4())
+        identity_file.write_text(agent_id + "\n")
+    try:
+        identity_file.chmod(0o600)
+    except OSError:
+        pass
+    return agent_id
+
+
+AGENT_ID = load_agent_id()
 
 
 def api(method: str, path: str, body: dict | None = None) -> dict:
@@ -46,18 +67,27 @@ def api(method: str, path: str, body: dict | None = None) -> dict:
         method=method,
         headers={
             "X-Remote-Agent-Token": TOKEN,
+            "X-Remote-Agent-ID": AGENT_ID,
             "Content-Type": "application/json",
             "Accept": "application/json",
         },
     )
     try:
         with urllib.request.urlopen(request, timeout=25) as response:
-            return json.loads(response.read(1024 * 1024).decode("utf-8"))
+            raw = response.read(1024 * 1024).decode("utf-8")
+            return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
         detail = exc.read(2000).decode("utf-8", "replace")
         raise RuntimeError(f"Relay returned HTTP {exc.code}: {detail}") from None
     except urllib.error.URLError as exc:
         raise RuntimeError(f"Relay connection failed: {exc.reason}") from None
+
+
+def heartbeat() -> None:
+    api("POST", "/api/v1/remote-agent/agents/heartbeat", {
+        "app_version": "1.1",
+        "device_name": os.environ.get("STAR_AGENT_DEVICE_NAME", "Termux device"),
+    })
 
 
 def inside_root(path: Path) -> bool:
@@ -143,6 +173,7 @@ def execute(task: dict) -> tuple[str, str]:
             output = run_fixed([str(wrapper), *GRADLE_TASKS[action]], timeout)
         else:
             return "failed", "Unknown action; no command was executed."
+
         status = "succeeded" if output.startswith("exit_code=0") else "failed"
         return status, output
     except subprocess.TimeoutExpired:
@@ -170,10 +201,16 @@ def main() -> int:
         print(f"Project directory not found: {ROOT}", file=sys.stderr)
         return 2
 
-    print(f"STAR Termux Agent connected to {BASE_URL}")
+    print(f"STAR Termux Agent {AGENT_ID} connected to {BASE_URL}")
     print("Polling outbound only. Press Ctrl+C to stop.")
+    last_heartbeat = 0.0
     while True:
         try:
+            now = time.monotonic()
+            if now - last_heartbeat >= HEARTBEAT_INTERVAL:
+                heartbeat()
+                last_heartbeat = now
+
             response = api("GET", "/api/v1/remote-agent/tasks/next")
             task = response.get("task")
             if task:
