@@ -1262,25 +1262,79 @@ class MainActivity : Activity() {
         }    }
 
     private fun showMemory() {
-        val field = EditText(this).apply {
-            hint = "اس project کے لیے یاد رکھنے والی بات لکھیں…"
-            setTextColor(Color.WHITE)
-            setHintTextColor(muted)
-            minLines = 3
-        }
-        AlertDialog.Builder(this).setTitle("Project Memory")
-            .setMessage("Project ID: star-project")
-            .setView(field)
-            .setNegativeButton("Close", null)
-            .setPositiveButton("Save note") { _, _ ->
-                val note = field.text.toString().trim()
-                if (note.isNotEmpty()) apiPost("/api/v1/memory",
-                    JSONObject().put("project_id", "star-project").put("note", note)) {
-                    Toast.makeText(this, "Memory note saved", Toast.LENGTH_SHORT).show()
+        networkExecutor.execute {
+            try {
+                val base = backendBaseUrl().removeSuffix("/")
+                val connection = (URL("$base/api/v1/memory/star-project").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 30000
                 }
-            }.show()
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: ""
+                connection.disconnect()
+                if (status !in 200..299) throw IllegalStateException("HTTP $status: $raw")
+                val memories = JSONObject(raw).optJSONArray("memories") ?: JSONArray()
+                runOnUiThread {
+                    val labels = (0 until memories.length()).map { index ->
+                        val item = memories.getJSONObject(index)
+                        val note = item.optString("note")
+                        val date = item.optString("created_at").replace("T", " ").removeSuffix("Z")
+                        "${index + 1}. $note\\n$date"
+                    }.toTypedArray()
+                    val builder = AlertDialog.Builder(this).setTitle("Project Memory · ${memories.length()} notes")
+                        .setItems(labels) { _, which ->
+                            val item = memories.optJSONObject(which) ?: return@setItems
+                            val memoryId = item.optLong("id", -1L)
+                            if (memoryId <= 0L) return@setItems
+                            AlertDialog.Builder(this).setTitle("Delete memory note?")
+                                .setMessage(item.optString("note"))
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete") { _, _ -> deleteProjectMemory(memoryId) }
+                                .show()
+                        }
+                        .setNegativeButton("Close", null)
+                        .setPositiveButton("Add note") { _, _ ->
+                            inputDialog("Add Project Memory", "اس project کے لیے یاد رکھنے والی بات لکھیں…") { note ->
+                                apiPost("/api/v1/memory", JSONObject().put("project_id", "star-project").put("note", note)) {
+                                    Toast.makeText(this, "Memory note saved", Toast.LENGTH_SHORT).show()
+                                    showMemory()
+                                }
+                            }
+                        }
+                    if (memories.length() == 0) builder.setMessage("ابھی کوئی محفوظ memory note موجود نہیں۔ Add note سے پہلی یادداشت محفوظ کریں۔")
+                    builder.show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread { Toast.makeText(this, "Memory load failed: ${error.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
+    private fun deleteProjectMemory(memoryId: Long) {
+        networkExecutor.execute {
+            try {
+                val base = backendBaseUrl().removeSuffix("/")
+                val connection = (URL("$base/api/v1/memory/$memoryId").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: ""
+                connection.disconnect()
+                if (status !in 200..299) throw IllegalStateException("HTTP $status: $raw")
+                runOnUiThread {
+                    Toast.makeText(this, "Memory note deleted", Toast.LENGTH_SHORT).show()
+                    showMemory()
+                }
+            } catch (error: Exception) {
+                runOnUiThread { Toast.makeText(this, "Memory delete failed: ${error.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
     private fun exportProject() {
         val files = latestProjectFiles
         if (files == null || files.length() == 0) {
