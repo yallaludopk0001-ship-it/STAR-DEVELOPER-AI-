@@ -147,7 +147,7 @@ class CodeEditorActivity : Activity() {
         applyColor(editable, keywordPattern, keywordColor)
         applyColor(editable, "\\b\\d+(?:\\.\\d+)?\\b", numberColor)
         applyColor(editable, "#[^\\n]*|//[^\\n]*", commentColor)
-        applyColor(editable, ""(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\\x60[^\\x60]*\\x60", stringColor)
+        applyColor(editable, """"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""", stringColor)
     }
 
     private fun applyColor(editable: Editable, pattern: String, color: Int) {
