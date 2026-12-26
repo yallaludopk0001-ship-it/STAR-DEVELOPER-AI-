@@ -82,7 +82,16 @@ class ProjectTerminalActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
         root.addView(buttons, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         setContentView(root)
-        appendLine("Working directory: /STARProjects")
+        val relative = intent.getStringExtra("project_relative_dir")
+        if (!relative.isNullOrBlank()) {
+            try {
+                val target = File(rootDir, relative).canonicalFile
+                if (target.toPath().startsWith(rootDir.canonicalFile.toPath()) && target.isDirectory) currentDir = target
+                else appendLine("Project folder not found or access denied; using STARProjects root.")
+            } catch (_: Exception) { appendLine("Invalid project folder; using STARProjects root.") }
+        }
+        val suffix = currentDir.relativeTo(rootDir).path.let { if (it == ".") "" else "/$it" }
+        appendLine("Working directory: /STARProjects" + suffix)
     }
 
     private fun runCommand() {
