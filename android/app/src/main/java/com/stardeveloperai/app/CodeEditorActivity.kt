@@ -46,6 +46,11 @@ class CodeEditorActivity : Activity() {
     private var currentDocumentUri: Uri? = null
     private var foldedSource: String? = null
     private var foldedDisplay: String? = null
+    private var pendingEditStart = -1
+    private var pendingEditBefore = 0
+    private var pendingEditCount = 0
+    private var pendingInsertedText = ""
+    private var applyingAutoPair = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -181,10 +186,38 @@ class CodeEditorActivity : Activity() {
         root.addView(close, params(top = 8))
         code.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                pendingEditStart = start
+                pendingEditBefore = before
+                pendingEditCount = count
+                pendingInsertedText = if (s != null && count > 0) s.subSequence(start, start + count).toString() else ""
+            }
             override fun afterTextChanged(editable: Editable?) {
                 editable?.let {
-                    if (!applyingAutoIndent) {
+                    if (!applyingAutoPair && pendingEditBefore == 0 && pendingEditCount == 1 &&
+                        pendingInsertedText.length == 1 && pendingEditStart in 0 until it.length
+                    ) {
+                        val opening = pendingInsertedText[0]
+                        val closing = when (opening) {
+                            '(' -> ')'
+                            '[' -> ']'
+                            '{' -> '}'
+                            '"' -> '"'
+                            '\'' -> '\''
+                            '`' -> '`'
+                            else -> null
+                        }
+                        val nextChar = it.getOrNull(pendingEditStart + 1)
+                        val quoteAlreadyOpen = opening in listOf('"', '\'', '`') &&
+                            (pendingEditStart > 0 && it[pendingEditStart - 1] == '\\')
+                        if (closing != null && nextChar != closing && !quoteAlreadyOpen) {
+                            applyingAutoPair = true
+                            it.insert(pendingEditStart + 1, closing.toString())
+                            code.setSelection(pendingEditStart + 1)
+                            applyingAutoPair = false
+                        }
+                    }
+                    if (!applyingAutoIndent && !applyingAutoPair) {
                         val cursor = code.selectionStart
                         if (cursor > 0 && cursor <= it.length && it[cursor - 1] == '\n') {
                             val lineStart = it.lastIndexOf("\n", cursor - 2).let { index -> if (index < 0) 0 else index + 1 }
