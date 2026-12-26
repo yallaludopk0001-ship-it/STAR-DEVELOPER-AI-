@@ -386,6 +386,11 @@ async def analyze_file(file: UploadFile = File(...), question: str = Form(defaul
     return {"success": True, "filename": file.filename, "characters_analyzed": len(extracted), "provider": provider, "analysis": answer}
 
 
+# Authenticated outbound Termux remote-agent relay
+from .remote_agent import router as remote_agent_router
+app.include_router(remote_agent_router)
+
+
 # Advanced project workspace endpoints
 from .advanced_routes import router as advanced_workspace_router
 app.include_router(advanced_workspace_router)
