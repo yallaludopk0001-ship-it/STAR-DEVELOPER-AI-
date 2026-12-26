@@ -233,7 +233,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             background = rounded(accent, 15)
         }
-        row.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)))
+        row.addView(mark, LinearLayout.LayoutParams(dp(52), dp(52)))
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
@@ -251,8 +251,8 @@ class MainActivity : Activity() {
         })
         row.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         val status = TextView(this).apply {
-            text = "●  READY"
-            textSize = 11f
+            text = "●  SERVER"
+            textSize = 10f
             setTextColor(Color.rgb(89, 220, 156))
             background = rounded(Color.rgb(20, 55, 53), 30)
             setPadding(dp(10), dp(7), dp(10), dp(7))
@@ -272,7 +272,7 @@ class MainActivity : Activity() {
         }
         card.addView(TextView(this).apply {
             text = "Your ideas. Built with AI."
-            textSize = 19f
+            textSize = 18f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
         })
@@ -385,7 +385,7 @@ class MainActivity : Activity() {
     private fun sectionLabel(value: String): TextView = TextView(this).apply {
         text = value
         textSize = 10f
-        letterSpacing = 1.4f
+        letterSpacing = 0.65f
         setTypeface(null, Typeface.BOLD)
         setTextColor(muted)
     }
