@@ -3,6 +3,8 @@ package com.stardeveloperai.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ContentValues
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -75,6 +77,18 @@ class CodeEditorActivity : Activity() {
         val editorScroll = ScrollView(this).apply { addView(code) }
         root.addView(editorScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        val editorTools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        editorTools.addView(secondaryAction("New") { newDocument() },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(6) })
+        editorTools.addView(secondaryAction("Copy") { copyCode() },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(6) })
+        editorTools.addView(secondaryAction("Select all") { code.selectAll() },
+            LinearLayout.LayoutParams(0, dp(40), 1f))
+        root.addView(editorTools, params(top = 8, bottom = 7))
+
         status = TextView(this).apply {
             text = "●  READY  •  Save locally or ask AI to review your code"
             textSize = 10f
@@ -108,6 +122,45 @@ class CodeEditorActivity : Activity() {
         setSingleLine(true)
         setPadding(dp(12), dp(8), dp(12), dp(8))
         background = rounded(panel, 10)
+    }
+
+    private fun secondaryAction(label: String, callback: () -> Unit) = Button(this).apply {
+        text = label
+        textSize = 11f
+        isAllCaps = false
+        setTextColor(Color.rgb(211, 220, 244))
+        background = rounded(Color.rgb(31, 39, 66), 10)
+        setOnClickListener { callback() }
+    }
+
+    private fun newDocument() {
+        if (code.text.isBlank()) {
+            code.setText("")
+            status.text = "New document • READY"
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Start a new document?")
+            .setMessage("Unsaved code in the editor will be cleared.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Clear editor") { _, _ ->
+                code.setText("")
+                filename.setText("Main.kt")
+                status.text = "New document • READY"
+            }
+            .show()
+    }
+
+    private fun copyCode() {
+        val source = code.text.toString()
+        if (source.isBlank()) {
+            Toast.makeText(this, "کاپی کرنے کے لیے کوڈ موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("STAR Developer AI code", source))
+        status.text = "Code copied to clipboard"
+        Toast.makeText(this, "Code copied", Toast.LENGTH_SHORT).show()
     }
 
     private fun action(label: String, callback: () -> Unit) = Button(this).apply {
