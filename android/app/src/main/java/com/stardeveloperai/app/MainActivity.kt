@@ -134,9 +134,6 @@ class MainActivity : Activity() {
         quickActions.addView(workspaceTile("✧", "All AI tools", "تمام ڈیولپمنٹ ٹولز", Color.rgb(111, 57, 153)) {
             startActivity(Intent(this, AIWorkspaceActivity::class.java))
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("▧", "Project builder", "AI سے نیا پروجیکٹ بنائیں", Color.rgb(38, 112, 105)) {
-            showProjectBuilder()
-        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
         quickActions.addView(workspaceTile("◷", "Chat sessions", "محفوظ گفتگو تلاش کریں", Color.rgb(113, 75, 151)) {
             showChatHistory()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
