@@ -1,6 +1,7 @@
 package com.stardeveloperai.app
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -103,7 +104,7 @@ class ProjectTerminalActivity : Activity() {
             val parts = raw.split(Regex("\\s+"))
             val args = parts.drop(1)
             when (parts[0].lowercase()) {
-                "help" -> appendLine("help                 Show commands\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nclear                Clear screen\n\nOnly STARProjects is accessible; no system shell is executed.")
+                "help" -> appendLine("help                 Show commands\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nclear                Clear screen\n\nOnly STARProjects is accessible; no system shell is executed.")
                 "pwd" -> {
                     val relative = currentDir!!.relativeTo(rootDir).path
                     appendLine("/STARProjects" + if (relative.isBlank()) "" else "/$relative")
@@ -128,6 +129,20 @@ class ProjectTerminalActivity : Activity() {
                     if (file == null || !file.isFile || !isInside(file)) appendLine("File not found or access denied.")
                     else if (file.length() > 256 * 1024) appendLine("File too large (256 KB limit).")
                     else appendLine(file.readText().take(20000))
+                }
+                "edit", "open" -> {
+                    val requested = args.joinToString(" ").trim()
+                    val target = if (requested.isBlank()) null else resolve(requested)
+                    if (target == null || !target.isFile || !isInside(target)) {
+                        appendLine("File not found or access denied. Usage: edit <file>")
+                    } else if (target.length() > 1024 * 1024) {
+                        appendLine("File too large for editor (1 MB limit).")
+                    } else {
+                        val relative = target.relativeTo(rootDir).path
+                        appendLine("Opening in Code Editor: " + relative)
+                        startActivity(Intent(this, CodeEditorActivity::class.java)
+                            .putExtra("project_relative_path", relative))
+                    }
                 }
                 "mkdir" -> createEntry(args.firstOrNull(), true)
                 "touch" -> createEntry(args.firstOrNull(), false)
