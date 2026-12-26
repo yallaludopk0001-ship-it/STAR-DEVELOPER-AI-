@@ -104,7 +104,7 @@ class ProjectTerminalActivity : Activity() {
             val parts = raw.split(Regex("\\s+"))
             val args = parts.drop(1)
             when (parts[0].lowercase()) {
-                "help" -> appendLine("help                 Show commands\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nclear                Clear screen\n\nOnly STARProjects is accessible; no system shell is executed.")
+                "help" -> appendLine("help                 Show commands\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nmv <src> <dest>      Move or rename item\ncp <src> <dest>      Copy file or folder\nclear                Clear screen\n\nOnly STARProjects is accessible; no system shell is executed.")
                 "pwd" -> {
                     val relative = currentDir!!.relativeTo(rootDir).path
                     appendLine("/STARProjects" + if (relative.isBlank()) "" else "/$relative")
@@ -152,12 +152,72 @@ class ProjectTerminalActivity : Activity() {
                     else if (target.isDirectory && target.listFiles()?.isNotEmpty() == true) appendLine("Folder is not empty.")
                     else { target.delete(); appendLine("Deleted: " + target.name) }
                 }
+                "mv", "rename" -> {
+                    if (args.size != 2) appendLine("Usage: mv <source> <destination>")
+                    else {
+                        val source = resolve(args[0])
+                        val destination = resolve(args[1])
+                        if (!source.exists() || source == rootDir || !isInside(source) || !isInside(destination)) {
+                            appendLine("Source or destination is invalid / access denied.")
+                        } else if (destination.exists()) {
+                            appendLine("Destination already exists; nothing overwritten.")
+                        } else if (destination.toPath().startsWith(source.canonicalFile.toPath())) {
+                            appendLine("Cannot move a folder inside itself.")
+                        } else {
+                            destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("Destination folder could not be created.") }
+                            if (source.renameTo(destination)) appendLine("Moved / renamed: " + destination.relativeTo(rootDir).path)
+                            else appendLine("Move failed. Source and destination may be on incompatible storage.")
+                        }
+                    }
+                }
+                "cp", "copy" -> {
+                    if (args.size != 2) appendLine("Usage: cp <source> <destination>")
+                    else {
+                        val source = resolve(args[0])
+                        val destination = resolve(args[1])
+                        if (!source.exists() || source == rootDir || !isInside(source) || !isInside(destination)) {
+                            appendLine("Source or destination is invalid / access denied.")
+                        } else if (destination.exists()) {
+                            appendLine("Destination already exists; nothing overwritten.")
+                        } else if (source.isDirectory && destination.toPath().startsWith(source.canonicalFile.toPath())) {
+                            appendLine("Cannot copy a folder inside itself.")
+                        } else {
+                            try {
+                                destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("Destination folder could not be created.") }
+                                copyEntrySafely(source, destination)
+                                appendLine("Copied: " + destination.relativeTo(rootDir).path)
+                            } catch (e: Exception) {
+                                destination.deleteRecursively()
+                                appendLine("Copy failed: " + (e.message ?: "unknown error"))
+                            }
+                        }
+                    }
+                }
                 "clear" -> output.text = ""
                 else -> appendLine("Unknown command. Type help.")
             }
         } catch (e: Exception) {
             appendLine("Error: " + (e.message ?: "command failed"))
         }
+    }
+
+    private fun copyEntrySafely(source: File, destination: File) {
+        var copiedFiles = 0
+        var copiedBytes = 0L
+        fun copyNode(from: File, to: File, depth: Int) {
+            if (depth > 12) throw IllegalArgumentException("Folder nesting exceeds 12 levels.")
+            if (from.isDirectory) {
+                if (!to.mkdir()) throw IllegalStateException("Could not create folder: " + to.name)
+                val children = from.listFiles() ?: throw IllegalStateException("Could not read folder: " + from.name)
+                children.forEach { child -> copyNode(child, File(to, child.name), depth + 1) }
+            } else {
+                copiedFiles++
+                copiedBytes += from.length()
+                if (copiedFiles > 1000 || copiedBytes > 20L * 1024 * 1024) throw IllegalArgumentException("Copy limit exceeded (1000 files / 20 MB).")
+                from.inputStream().use { input -> to.outputStream().use { output -> input.copyTo(output) } }
+            }
+        }
+        copyNode(source, destination, 0)
     }
 
     private fun createEntry(name: String?, directory: Boolean) {
