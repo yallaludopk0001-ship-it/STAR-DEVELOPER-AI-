@@ -87,7 +87,7 @@ class ProjectTerminalActivity : Activity() {
         if (!relative.isNullOrBlank()) {
             try {
                 val target = File(rootDir, relative).canonicalFile
-                if (target.toPath().startsWith(rootDir.canonicalFile.toPath()) && target.isDirectory) currentDir = target
+                if (isWithin(rootDir, target) && target.isDirectory) currentDir = target
                 else appendLine("Project folder not found or access denied; using STARProjects root.")
             } catch (_: Exception) { appendLine("Invalid project folder; using STARProjects root.") }
         }
@@ -163,7 +163,7 @@ class ProjectTerminalActivity : Activity() {
                             appendLine("Source or destination is invalid / access denied.")
                         } else if (destination.exists()) {
                             appendLine("Destination already exists; nothing overwritten.")
-                        } else if (destination.toPath().startsWith(source.canonicalFile.toPath())) {
+                        } else if (isWithin(source, destination)) {
                             appendLine("Cannot move a folder inside itself.")
                         } else {
                             destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("Destination folder could not be created.") }
@@ -181,7 +181,7 @@ class ProjectTerminalActivity : Activity() {
                             appendLine("Source or destination is invalid / access denied.")
                         } else if (destination.exists()) {
                             appendLine("Destination already exists; nothing overwritten.")
-                        } else if (source.isDirectory && destination.toPath().startsWith(source.canonicalFile.toPath())) {
+                        } else if (source.isDirectory && isWithin(source, destination)) {
                             appendLine("Cannot copy a folder inside itself.")
                         } else {
                             try {
@@ -280,10 +280,13 @@ class ProjectTerminalActivity : Activity() {
         return File(if (path.startsWith("/")) rootDir else base, path.removePrefix("/")).canonicalFile
     }
 
-    private fun isInside(file: File): Boolean {
-        val path = file.canonicalPath
-        return path == rootDir.canonicalPath || path.startsWith(rootDir.canonicalPath + File.separator)
+    private fun isWithin(parent: File, child: File): Boolean {
+        val rootPath = parent.canonicalPath
+        val childPath = child.canonicalPath
+        return childPath == rootPath || childPath.startsWith(rootPath + File.separator)
     }
+
+    private fun isInside(file: File): Boolean = isWithin(rootDir, file)
 
     private fun showTree(dir: File, indent: String, depth: Int = 0, budget: IntArray = intArrayOf(0)) {
         if (depth >= 12 || budget[0] >= 1000) return
