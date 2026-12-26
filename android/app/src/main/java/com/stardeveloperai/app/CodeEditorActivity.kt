@@ -34,6 +34,9 @@ class CodeEditorActivity : Activity() {
     private val panel = Color.rgb(16, 22, 41)
     private val accent = Color.rgb(126, 55, 255)
     private val worker = Executors.newSingleThreadExecutor()
+    @Volatile private var activityDestroyed = false
+    @Volatile private var activeConnection: HttpURLConnection? = null
+    private var fixInProgress = false
     private lateinit var language: EditText
     private lateinit var filename: EditText
     private lateinit var code: EditText
@@ -859,51 +862,73 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun fixCode() {
+        if (fixInProgress) {
+            Toast.makeText(this, "AI Fix پہلے سے جاری ہے۔", Toast.LENGTH_SHORT).show()
+            return
+        }
         val source = sourceForOperations()
         if (source.isBlank()) {
             Toast.makeText(this, "پہلے editor میں کوڈ لکھیں۔", Toast.LENGTH_SHORT).show()
             return
         }
         val lang = language.text.toString().trim().ifBlank { "text" }
+        fixInProgress = true
         status.text = "AI is reviewing your code..."
-        worker.execute {
-            try {
-                val body = JSONObject()
-                    .put("language", lang)
-                    .put("code", source)
-                    .put("error", "Review this code, fix bugs and improve reliability. Return only the complete corrected source code.")
-                val configuredBaseUrl = getSharedPreferences("star_backend_settings", MODE_PRIVATE)
-                    .getString("base_url", BuildConfig.BACKEND_BASE_URL)
-                    ?.trim()
-                    ?.trimEnd('/')
-                    ?.takeIf { it.isNotBlank() }
-                    ?: BuildConfig.BACKEND_BASE_URL
-                val endpoint = configuredBaseUrl + "/api/v1/code/fix"
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 180000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                }
-                conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
-                val http = conn.responseCode
-                val raw = (if (http in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
-                conn.disconnect()
-                if (http !in 200..299) throw IllegalStateException("HTTP $http: $raw")
-                val fixed = JSONObject(raw).optString("corrected_code")
-                if (fixed.isBlank()) throw IllegalStateException("AI returned empty code")
-                runOnUiThread {
-                    code.setText(fixed)
-                    status.text = "AI fixed the code • Review it before using"
-                    Toast.makeText(this, "Code updated by AI", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    status.text = "AI request failed"
-                    Toast.makeText(this, "AI Fix failed: ${e.message}", Toast.LENGTH_LONG).show()
+        try {
+            worker.execute {
+                var connection: HttpURLConnection? = null
+                try {
+                    val body = JSONObject()
+                        .put("language", lang)
+                        .put("code", source)
+                        .put("error", "Review this code, fix bugs and improve reliability. Return only the complete corrected source code.")
+                    val configuredBaseUrl = getSharedPreferences("star_backend_settings", MODE_PRIVATE)
+                        .getString("base_url", BuildConfig.BACKEND_BASE_URL)
+                        ?.trim()
+                        ?.trimEnd('/')
+                        ?.takeIf { it.isNotBlank() }
+                        ?: BuildConfig.BACKEND_BASE_URL
+                    val endpoint = configuredBaseUrl + "/api/v1/code/fix"
+                    connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15000
+                        readTimeout = 180000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                    activeConnection = connection
+                    connection.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+                    val http = connection.responseCode
+                    val stream = if (http in 200..299) connection.inputStream else connection.errorStream
+                    val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (http !in 200..299) throw IllegalStateException("HTTP $http: $raw")
+                    val fixed = JSONObject(raw).optString("corrected_code")
+                    if (fixed.isBlank()) throw IllegalStateException("AI returned empty code")
+                    if (!activityDestroyed) runOnUiThread {
+                        if (!activityDestroyed && !isFinishing) {
+                            code.setText(fixed)
+                            status.text = "AI fixed the code • Review it before using"
+                            Toast.makeText(this, "Code updated by AI", Toast.LENGTH_SHORT).show()
+                        }
+                        fixInProgress = false
+                    }
+                } catch (e: Exception) {
+                    if (!activityDestroyed) runOnUiThread {
+                        if (!activityDestroyed && !isFinishing) {
+                            status.text = "AI request failed"
+                            Toast.makeText(this, "AI Fix failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                        fixInProgress = false
+                    }
+                } finally {
+                    connection?.disconnect()
+                    if (activeConnection === connection) activeConnection = null
                 }
             }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            fixInProgress = false
+            status.text = "AI request could not be started"
+            Toast.makeText(this, "AI Fix دستیاب نہیں۔ دوبارہ کوشش کریں۔", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -990,7 +1015,10 @@ class CodeEditorActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
-        worker.shutdown()
+        activityDestroyed = true
+        activeConnection?.disconnect()
+        activeConnection = null
+        worker.shutdownNow()
         super.onDestroy()
     }
 }
