@@ -2,10 +2,12 @@ package com.stardeveloperai.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -458,7 +460,69 @@ class MainActivity : Activity() {
         }
         bottomRow.addView(serverCheck, LinearLayout.LayoutParams(-2, dp(36)))
         card.addView(bottomRow)
+        card.addView(systemStatusRow(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         return card
+    }
+
+    private fun systemStatusRow(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dataStats = try {
+            val stat = StatFs(Environment.getDataDirectory().absolutePath)
+            val total = stat.totalBytes.coerceAtLeast(1L)
+            val free = stat.availableBytes.coerceAtLeast(0L)
+            val usedPercent = (((total - free).toDouble() / total) * 100.0).toInt().coerceIn(0, 100)
+            val totalGb = total / (1024.0 * 1024.0 * 1024.0)
+            val freeGb = free / (1024.0 * 1024.0 * 1024.0)
+            Pair("$usedPercent% used", String.format(Locale.US, "%.1f GB free / %.1f GB", freeGb, totalGb))
+        } catch (_: Exception) {
+            Pair("Unavailable", "Storage information unavailable")
+        }
+        val memoryStats = try {
+            val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val info = ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(info)
+            val total = info.totalMem.coerceAtLeast(1L)
+            val used = (total - info.availMem).coerceAtLeast(0L)
+            val percent = ((used.toDouble() / total) * 100.0).toInt().coerceIn(0, 100)
+            Pair("$percent% used", String.format(Locale.US, "%.1f / %.1f GB", used / (1024.0 * 1024.0 * 1024.0), total / (1024.0 * 1024.0 * 1024.0)))
+        } catch (_: Exception) {
+            Pair("Unavailable", "Memory information unavailable")
+        }
+        fun metric(title: String, value: String, detail: String, tint: Int): View {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(9), dp(8), dp(7), dp(8))
+                background = rounded(Color.rgb(13, 20, 43), 12)
+            }
+            item.addView(TextView(this).apply {
+                text = title.uppercase(Locale.US)
+                textSize = 8f
+                letterSpacing = 0.6f
+                setTextColor(muted)
+            })
+            item.addView(TextView(this).apply {
+                text = value
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(tint)
+                setPadding(0, dp(3), 0, dp(2))
+            })
+            item.addView(TextView(this).apply {
+                text = detail
+                textSize = 9f
+                setTextColor(Color.rgb(190, 201, 226))
+                maxLines = 1
+            })
+            return item
+        }
+        row.addView(metric("Device storage", dataStats.first, dataStats.second, Color.rgb(74, 211, 183)),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
+        row.addView(metric("System RAM", memoryStats.first, memoryStats.second, Color.rgb(151, 132, 255)),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        return row
     }
 
     private fun showBackendSettings() {
