@@ -156,11 +156,14 @@ class CodeEditorActivity : Activity() {
             gravity = Gravity.CENTER
         }
         structureTools.addView(secondaryAction("Outline") { showOutline() },
-            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(5) })
-        structureTools.addView(secondaryAction("Match Bracket") { matchBracket() },
-            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(5) })
-        structureTools.addView(secondaryAction("Fold / Unfold") { toggleCodeFold() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(4) })
+        structureTools.addView(secondaryAction("Match") { matchBracket() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(4) })
+        structureTools.addView(secondaryAction("Fold") { toggleCodeFold() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(4) })
+        structureTools.addView(secondaryAction("Analyze") { analyzeCode() },
             LinearLayout.LayoutParams(0, dp(36), 1f))
+
         root.addView(structureTools, params(bottom = 7))
 
         status = TextView(this).apply {
@@ -208,14 +211,20 @@ class CodeEditorActivity : Activity() {
                             else -> null
                         }
                         val nextChar = it.getOrNull(pendingEditStart + 1)
-                        val quoteAlreadyOpen = opening in listOf('"', '\'', '`') &&
+                        val quoteAlreadyOpen = opening in listOf('"', '\'', '\u0060') &&
                             (pendingEditStart > 0 && it[pendingEditStart - 1] == '\\')
-                        if (closing != null && nextChar != closing && !quoteAlreadyOpen) {
+                        if (opening in listOf(')', ']', '}') && nextChar == opening) {
+                            applyingAutoPair = true
+                            it.delete(pendingEditStart, pendingEditStart + 1)
+                            code.setSelection((pendingEditStart + 1).coerceAtMost(it.length))
+                            applyingAutoPair = false
+                        } else if (closing != null && nextChar != closing && !quoteAlreadyOpen) {
                             applyingAutoPair = true
                             it.insert(pendingEditStart + 1, closing.toString())
                             code.setSelection(pendingEditStart + 1)
                             applyingAutoPair = false
                         }
+
                     }
                     if (!applyingAutoIndent && !applyingAutoPair) {
                         val cursor = code.selectionStart
@@ -223,14 +232,17 @@ class CodeEditorActivity : Activity() {
                             val lineStart = it.lastIndexOf("\n", cursor - 2).let { index -> if (index < 0) 0 else index + 1 }
                             val previousLine = it.subSequence(lineStart, cursor - 1).toString()
                             val indent = previousLine.takeWhile { ch -> ch == ' ' || ch == '\t' }
+                            val nextLineStartsWithBrace = it.getOrNull(cursor) == '}'
+                            val opensBlock = previousLine.trimEnd().endsWith("{") && nextLineStartsWithBrace
                             val extraIndent = if (previousLine.trimEnd().endsWith("{")) "    " else ""
-                            val insertion = indent + extraIndent
+                            val insertion = if (opensBlock) extraIndent + "\n" + indent else indent + extraIndent
                             if (insertion.isNotEmpty()) {
                                 applyingAutoIndent = true
                                 it.insert(cursor, insertion)
-                                code.setSelection(cursor + insertion.length)
+                                code.setSelection(cursor + (if (opensBlock) extraIndent.length else insertion.length))
                                 applyingAutoIndent = false
                             }
+
                         }
                     }
                     val current = it.toString()
@@ -626,6 +638,50 @@ class CodeEditorActivity : Activity() {
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun analyzeCode() {
+        unfoldCodeBlock()
+        val source = code.text.toString()
+        if (source.isBlank()) {
+            Toast.makeText(this, "Analyze کرنے کے لیے کوڈ موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val findings = mutableListOf<Pair<Int, String>>()
+        val lines = source.split('\n')
+        lines.forEachIndexed { index, line ->
+            val number = index + 1
+            if (line.isNotEmpty() && line.last().isWhitespace()) findings.add(number to "Trailing whitespace")
+            if (line.length > 120) findings.add(number to "Long line (${line.length} characters)")
+            if (line.contains("TODO", ignoreCase = true) || line.contains("FIXME", ignoreCase = true)) findings.add(number to "TODO / FIXME marker")
+            if (line.contains("    ") && line.contains("\t")) findings.add(number to "Mixed indentation")
+            if (index > 0 && line.isBlank() && lines[index - 1].isBlank()) findings.add(number to "Repeated blank line")
+        }
+        val pairs = findBracketPairs(source)
+        source.forEachIndexed { index, ch ->
+            if (ch in "()[]{}" && index !in pairs) {
+                val line = source.substring(0, index).count { it == '\n' } + 1
+                findings.add(line to "Unmatched bracket '$ch'")
+            }
+        }
+        val unique = findings.distinct()
+        if (unique.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Quick Diagnostics")
+                .setMessage("No obvious issues found. Lightweight checks only; not a compiler or full static analyzer.")
+                .setPositiveButton("Done", null).show()
+            status.text = "Quick analysis • No obvious issues"
+            return
+        }
+        val items = unique.take(80).map { "Line ${it.first}: ${it.second}" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Quick Diagnostics • ${unique.size} findings")
+            .setItems(items) { _, which ->
+                val line = unique[which].first.coerceIn(1, lines.size)
+                val position = lines.take(line - 1).sumOf { it.length + 1 }.coerceIn(0, source.length)
+                code.requestFocus()
+                code.setSelection(position)
+                status.text = "Diagnostic • Line $line"
+            }.setNegativeButton("Close", null).show()
+        status.text = "Quick analysis • ${unique.size} findings"
     }
 
     private fun matchBracket() {
