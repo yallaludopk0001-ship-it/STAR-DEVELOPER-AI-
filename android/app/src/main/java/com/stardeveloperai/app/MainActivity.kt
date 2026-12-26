@@ -943,6 +943,19 @@ class MainActivity : Activity() {
         return bubble
     }
 
+    // Repair UTF-8 text that was accidentally decoded as ISO-8859-1/Windows-1252 upstream.
+    private fun repairMojibake(value: String): String {
+        if (!(value.contains("Ø") || value.contains("Û") || value.contains("Ù") || value.contains("Ã"))) return value
+        return try {
+            val repaired = String(value.toByteArray(Charsets.ISO_8859_1), StandardCharsets.UTF_8)
+            val originalMarkers = listOf("Ø", "Û", "Ù", "Ã").count { value.contains(it) }
+            val repairedMarkers = listOf("Ø", "Û", "Ù", "Ã").count { repaired.contains(it) }
+            if (repairedMarkers < originalMarkers && !repaired.contains("\uFFFD")) repaired else value
+        } catch (_: Exception) {
+            value
+        }
+    }
+
     private fun sendMessage() {
         val text = prompt.text.toString().trim()
         if (text.isEmpty()) return
@@ -983,7 +996,7 @@ class MainActivity : Activity() {
                             val delta = event.optString("delta", "")
                             if (delta.isNotEmpty()) {
                                 answer.append(delta)
-                                val visible = "[$provider] $answer"
+                                val visible = "[$provider] " + repairMojibake(answer.toString())
                                 runOnUiThread {
                                     responseBubble.text = visible
                                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
@@ -994,7 +1007,7 @@ class MainActivity : Activity() {
                 }
                 connection.disconnect()
                 if (answer.isEmpty()) throw IllegalStateException("AI provider نے خالی جواب دیا۔")
-                val finalAnswer = answer.toString()
+                val finalAnswer = repairMojibake(answer.toString())
                 chatHistory.add(JSONObject().put("role", "assistant").put("content", finalAnswer))
                 runOnUiThread {
                     latestAssistantResponse = finalAnswer
