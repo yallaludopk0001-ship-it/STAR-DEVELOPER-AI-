@@ -546,11 +546,9 @@ class MainActivity : Activity() {
             var fileCount = 0
             var folderCount = 0
             var totalBytes = 0L
-            var scanned = 0
             try {
                 if (projectsRoot.exists()) {
-                    projectsRoot.walkTopDown().maxDepth(8).forEach { entry ->
-                        if (scanned++ >= 5000) return@forEach
+                    projectsRoot.walkTopDown().maxDepth(8).take(5000).forEach { entry ->
                         if (entry.isDirectory) folderCount++ else {
                             fileCount++
                             totalBytes += entry.length()
