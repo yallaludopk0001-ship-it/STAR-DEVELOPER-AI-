@@ -35,3 +35,6 @@ dist/
 .DS_Store
 *.swp
 ```
+
+# Remote agent runtime database (never commit task records)
+/backend/app/data/remote_agent.sqlite3*
