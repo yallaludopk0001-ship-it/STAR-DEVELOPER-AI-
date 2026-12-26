@@ -213,7 +213,22 @@ class CodeEditorActivity : Activity() {
                         val nextChar = it.getOrNull(pendingEditStart + 1)
                         val quoteAlreadyOpen = opening in listOf('"', '\'', '\u0060') &&
                             (pendingEditStart > 0 && it[pendingEditStart - 1] == '\\')
-                        if (opening in listOf(')', ']', '}') && nextChar == opening) {
+                        if (opening == '}') {
+                            val lineStart = it.lastIndexOf("\n", pendingEditStart - 1).let { pos -> if (pos < 0) 0 else pos + 1 }
+                            val prefix = it.subSequence(lineStart, pendingEditStart).toString()
+                            val nextCloser = (pendingEditStart + 1 until it.length).firstOrNull { pos -> !it[pos].isWhitespace() }
+                            if (prefix.all { ch -> ch == ' ' || ch == '\t' } && nextCloser != null && it[nextCloser] == '}') {
+                                applyingAutoPair = true
+                                it.delete(lineStart, pendingEditStart + 1)
+                                code.setSelection((nextCloser - (pendingEditStart + 1 - lineStart) + 1).coerceIn(0, it.length))
+                                applyingAutoPair = false
+                            } else if (nextChar == opening) {
+                                applyingAutoPair = true
+                                it.delete(pendingEditStart, pendingEditStart + 1)
+                                code.setSelection((pendingEditStart + 1).coerceAtMost(it.length))
+                                applyingAutoPair = false
+                            }
+                        } else if (opening in listOf(')', ']') && nextChar == opening) {
                             applyingAutoPair = true
                             it.delete(pendingEditStart, pendingEditStart + 1)
                             code.setSelection((pendingEditStart + 1).coerceAtMost(it.length))
