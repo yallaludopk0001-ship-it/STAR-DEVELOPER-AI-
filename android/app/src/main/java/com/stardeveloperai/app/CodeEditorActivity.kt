@@ -8,6 +8,9 @@ import android.content.ClipData
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.Gravity
@@ -110,7 +113,56 @@ class CodeEditorActivity : Activity() {
             setOnClickListener { finish() }
         }
         root.addView(close, params(top = 8))
+        code.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(editable: Editable?) {
+                editable?.let { applySyntaxHighlighting(it) }
+            }
+        })
         setContentView(root)
+    }
+
+    private class SyntaxColorSpan(color: Int) : ForegroundColorSpan(color)
+
+    private fun applySyntaxHighlighting(editable: Editable) {
+        editable.getSpans(0, editable.length, SyntaxColorSpan::class.java).forEach {
+            editable.removeSpan(it)
+        }
+        if (editable.isEmpty()) return
+
+        val keywordColor = Color.rgb(190, 145, 255)
+        val stringColor = Color.rgb(151, 218, 170)
+        val numberColor = Color.rgb(245, 190, 115)
+        val commentColor = Color.rgb(126, 145, 171)
+        val keywords = listOf(
+            "fun", "val", "var", "class", "object", "interface", "if", "else", "when",
+            "for", "while", "do", "return", "break", "continue", "try", "catch", "finally",
+            "throw", "import", "package", "public", "private", "protected", "static",
+            "void", "int", "long", "float", "double", "boolean", "new", "this", "super",
+            "def", "lambda", "None", "True", "False", "async", "await", "const", "let",
+            "function", "var", "export", "default", "null", "undefined", "return"
+        ).distinct()
+        val keywordPattern = "\\b(" + keywords.joinToString("|") { Regex.escape(it) } + ")\\b"
+        applyColor(editable, keywordPattern, keywordColor)
+        applyColor(editable, "\\b\\d+(?:\\.\\d+)?\\b", numberColor)
+        applyColor(editable, "#[^\\n]*|//[^\\n]*", commentColor)
+        applyColor(editable, ""(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\\x60[^\\x60]*\\x60", stringColor)
+    }
+
+    private fun applyColor(editable: Editable, pattern: String, color: Int) {
+        try {
+            Regex(pattern).findAll(editable).forEach { match ->
+                editable.setSpan(
+                    SyntaxColorSpan(color),
+                    match.range.first,
+                    match.range.last + 1,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        } catch (_: Exception) {
+            // Keep editing responsive if a future pattern is malformed.
+        }
     }
 
     private fun field(hintText: String, initial: String): EditText = EditText(this).apply {
