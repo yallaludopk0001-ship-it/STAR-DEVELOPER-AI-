@@ -118,6 +118,18 @@ class MainActivity : Activity() {
         quickActions.addView(workspaceTile("◈", "AI agents", "ذہین ایجنٹس", Color.rgb(145, 91, 35)) {
             showAgents()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("⌨", "Code editor", "کوڈ لکھیں اور ترمیم کریں", Color.rgb(37, 93, 166)) {
+            startActivity(Intent(this, CodeEditorActivity::class.java))
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("▣", "Terminal", "کمانڈز چلائیں", Color.rgb(28, 111, 91)) {
+            startActivity(Intent(this, ProjectTerminalActivity::class.java))
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("▤", "Project files", "فائلیں منظم کریں", Color.rgb(52, 78, 150)) {
+            startActivity(Intent(this, ProjectFilesActivity::class.java))
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("✧", "All AI tools", "تمام ڈیولپمنٹ ٹولز", Color.rgb(111, 57, 153)) {
+            startActivity(Intent(this, AIWorkspaceActivity::class.java))
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
 
         val quickScroll = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -202,7 +214,7 @@ class MainActivity : Activity() {
         }
         bottomBar.addView(bottomNavButton("⌂", "Home", active = true) { startNewChat() }, LinearLayout.LayoutParams(0, dp(47), 1f))
         bottomBar.addView(bottomNavButton("▤", "Sessions") { showChatHistory() }, LinearLayout.LayoutParams(0, dp(47), 1f))
-        bottomBar.addView(bottomNavButton("▦", "Pages") { startActivity(Intent(this, AIWorkspaceActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(47), 1f))
+        bottomBar.addView(bottomNavButton("▦", "Tools") { startActivity(Intent(this, AIWorkspaceActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(47), 1f))
         bottomBar.addView(bottomNavButton("▣", "Files") { startActivity(Intent(this, ProjectFilesActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(47), 1f))
         bottomBar.addView(bottomNavButton("⚙", "Settings") { showBackendSettings() }, LinearLayout.LayoutParams(0, dp(47), 1f))
         root.addView(bottomBar)
@@ -428,7 +440,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val metrics = TextView(this).apply {
-            text = "50 ماڈلز  •  3 AI Agents  •  ZIP Export"
+            text = "AI Chat  •  Code Editor  •  Projects  •  Terminal"
             textSize = 11f
             setTextColor(Color.rgb(220, 229, 248))
             gravity = Gravity.CENTER_VERTICAL
