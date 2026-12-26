@@ -23,6 +23,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -44,6 +45,7 @@ class CodeEditorActivity : Activity() {
     private var restoringHistory = false
     private var applyingAutoIndent = false
     private var currentDocumentUri: Uri? = null
+    private var currentProjectFile: File? = null
     private var foldedSource: String? = null
     private var foldedDisplay: String? = null
     private var pendingEditStart = -1
@@ -273,6 +275,27 @@ class CodeEditorActivity : Activity() {
             }
         })
         setContentView(root)
+        openProjectFileFromIntent()
+    }
+
+    private fun openProjectFileFromIntent() {
+        val relative = intent.getStringExtra("project_relative_path") ?: return
+        try {
+            val root = File(filesDir, "STARProjects").canonicalFile
+            val target = File(root, relative).canonicalFile
+            if (!target.toPath().startsWith(root.toPath()) || !target.isFile) throw SecurityException("Invalid project path")
+            if (target.length() > 1024 * 1024) throw IllegalArgumentException("صرف 1 MB تک کی فائل editor میں کھل سکتی ہے۔")
+            val source = target.readText(StandardCharsets.UTF_8)
+            code.setText(source)
+            resetHistory(source)
+            currentProjectFile = target
+            currentDocumentUri = null
+            filename.setText(target.name)
+            status.text = "Project file opened • " + target.name
+            code.setSelection(0)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Project file نہیں کھل سکی: " + e.message, Toast.LENGTH_LONG).show()
+        }
     }
 
     private class SyntaxColorSpan(color: Int) : ForegroundColorSpan(color)
@@ -895,6 +918,19 @@ class CodeEditorActivity : Activity() {
         val source = sourceForOperations()
         if (source.isBlank()) {
             Toast.makeText(this, "کوڈ خالی ہے۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        currentProjectFile?.let { projectFile ->
+            try {
+                val root = File(filesDir, "STARProjects").canonicalFile
+                val target = projectFile.canonicalFile
+                if (!target.toPath().startsWith(root.toPath()) || !target.isFile) throw SecurityException("Project path access denied")
+                val temporary = File(target.parentFile, target.name + ".star-tmp")
+                temporary.writeBytes(source.toByteArray(StandardCharsets.UTF_8))
+                if (!temporary.renameTo(target)) { temporary.delete(); throw IllegalStateException("فائل محفوظ نہیں ہو سکی") }
+                status.text = "Saved in Project • " + target.name
+                Toast.makeText(this, "Project file محفوظ ہوگئی۔", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) { Toast.makeText(this, "Save failed: " + e.message, Toast.LENGTH_LONG).show() }
             return
         }
         currentDocumentUri?.let {
