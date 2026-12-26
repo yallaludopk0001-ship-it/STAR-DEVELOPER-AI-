@@ -63,6 +63,7 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.decorView.systemUiVisibility = 0
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         textToSpeech = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val engine = textToSpeech
@@ -97,6 +98,9 @@ class MainActivity : Activity() {
         scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            background = rounded(Color.rgb(12, 19, 34), 18)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         messages = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -147,6 +151,9 @@ class MainActivity : Activity() {
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 15f
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
             background = null
             setSingleLine(false)
             maxLines = 3
@@ -918,6 +925,9 @@ class MainActivity : Activity() {
         val bubble = TextView(this).apply {
             this.text = text
             textSize = 14f
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setLineSpacing(dp(2).toFloat(), 1.04f)
             setTextColor(if (isUser) Color.WHITE else Color.rgb(222, 230, 245))
             setTextIsSelectable(true)
             if (text.toString().trimStart().startsWith("```") || text.contains("\n```")) setTypeface(Typeface.MONOSPACE)
@@ -933,6 +943,7 @@ class MainActivity : Activity() {
             this.text = if (isUser) "YOU" else "STAR AI"
             textSize = 9f
             letterSpacing = 1f
+            textDirection = View.TEXT_DIRECTION_LTR
             setTextColor(muted)
             setPadding(dp(4), 0, dp(4), dp(4))
         }
