@@ -26,21 +26,41 @@ class OpenAIProvider(AIProvider):
                 "name": model_id, "display_name": model_id,
                 "context_window": item.get("context_window"), "max_tokens": item.get("max_tokens"),
                 "is_vision": any(term in lowered for term in ("vision", "4o", "4.1", "4.5")),
-                "is_reasoning": any(term in lowered for term in ("o1", "o3", "reason")),
-                "is_code": any(term in lowered for term in ("code", "coder")),
+                "is_reasoning": any(term in lowered for term in ("o1", "o3", "reason", "gpt-oss")),
+                "is_code": any(term in lowered for term in ("code", "coder", "gpt-oss")),
             })
         return models
 
-    def generate_response(self, model_name: str, messages: List[Dict[str, str]], **kwargs) -> Tuple[Optional[str], Optional[Dict]]:
-        self._rate_limit()
+    def _request_payload(self, model_name: str, messages: List[Dict[str, str]], stream: bool, kwargs: Dict[str, Any]) -> Dict[str, Any]:
         payload = {"model": model_name, "messages": messages}
-        for key in ("temperature", "max_tokens", "top_p", "stop", "frequency_penalty", "presence_penalty", "stream"):
+        if stream:
+            payload["stream"] = True
+        for key in ("temperature", "top_p", "stop"):
             if key in kwargs:
                 payload[key] = kwargs[key]
-        response = requests.post(f"{self.base_url}/chat/completions", headers=self.headers, json=payload, timeout=kwargs.get("timeout", 90))
+        if "max_tokens" in kwargs:
+            # Groq recommends max_completion_tokens for current chat models.
+            token_key = "max_completion_tokens" if self.name == "groq" else "max_tokens"
+            payload[token_key] = kwargs["max_tokens"]
+        for key in ("frequency_penalty", "presence_penalty"):
+            if key in kwargs and self.name != "groq":
+                payload[key] = kwargs[key]
+        return payload
+
+    @staticmethod
+    def _raise_for_response(response: requests.Response) -> None:
         if response.status_code == 429:
             raise RuntimeError(f"rate limit 429: {response.text[:500]}")
+        if not response.ok:
+            # Preserve provider diagnostics (without logging or exposing credentials).
+            raise RuntimeError(f"Provider HTTP {response.status_code}: {response.text[:1000]}")
         response.raise_for_status()
+
+    def generate_response(self, model_name: str, messages: List[Dict[str, str]], **kwargs) -> Tuple[Optional[str], Optional[Dict]]:
+        self._rate_limit()
+        payload = self._request_payload(model_name, messages, False, kwargs)
+        response = requests.post(f"{self.base_url}/chat/completions", headers=self.headers, json=payload, timeout=kwargs.get("timeout", 90))
+        self._raise_for_response(response)
         data = response.json()
         choices = data.get("choices") or []
         if not choices:
@@ -55,15 +75,10 @@ class OpenAIProvider(AIProvider):
     def stream_response(self, model_name: str, messages: List[Dict[str, str]], **kwargs):
         """Yield text deltas from an OpenAI-compatible chat-completions stream."""
         self._rate_limit()
-        payload = {"model": model_name, "messages": messages, "stream": True}
-        for key in ("temperature", "max_tokens", "top_p", "stop"):
-            if key in kwargs:
-                payload[key] = kwargs[key]
+        payload = self._request_payload(model_name, messages, True, kwargs)
         with requests.post(f"{self.base_url}/chat/completions", headers=self.headers,
                            json=payload, timeout=kwargs.get("timeout", 180), stream=True) as response:
-            if response.status_code == 429:
-                raise RuntimeError(f"rate limit 429: {response.text[:500]}")
-            response.raise_for_status()
+            self._raise_for_response(response)
             for raw_line in response.iter_lines(decode_unicode=True):
                 if not raw_line:
                     continue
