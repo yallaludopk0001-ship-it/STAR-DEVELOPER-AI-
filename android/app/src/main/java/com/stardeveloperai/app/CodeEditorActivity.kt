@@ -162,7 +162,7 @@ class CodeEditorActivity : Activity() {
                     if (!applyingAutoIndent) {
                         val cursor = code.selectionStart
                         if (cursor > 0 && cursor <= it.length && it[cursor - 1] == '\n') {
-                            val lineStart = it.lastIndexOf("\n", (cursor - 2).coerceAtLeast(0)).let { index -> if (index < 0) 0 else index + 1 }
+                            val lineStart = it.lastIndexOf("\n", cursor - 2).let { index -> if (index < 0) 0 else index + 1 }
                             val previousLine = it.subSequence(lineStart, cursor - 1).toString()
                             val indent = previousLine.takeWhile { ch -> ch == ' ' || ch == '\t' }
                             val extraIndent = if (previousLine.trimEnd().endsWith("{")) "    " else ""
