@@ -36,6 +36,16 @@ async def configure_ai_router(router: AIRouter) -> AIRouter:
     for provider in build_providers_from_env():
         try:
             models = provider.get_models()
+            if provider.name == "groq":
+                # The Groq /models endpoint also lists audio, guard and speech models.
+                # Those are not general-purpose chat-completion models.
+                blocked = ("whisper", "orpheus", "prompt-guard", "safeguard")
+                models = [m for m in models if not any(term in m["name"].lower() for term in blocked)]
+                # Prefer the model that the user has verified in Groq Playground.
+                models.sort(key=lambda m: (
+                    0 if m["name"] == "openai/gpt-oss-120b" else
+                    1 if m["name"] == "openai/gpt-oss-20b" else 2
+                ))
             if models:
                 await router.register_provider(provider, models)
             else:
