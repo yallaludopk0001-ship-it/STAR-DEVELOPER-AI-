@@ -1205,7 +1205,7 @@ class MainActivity : Activity() {
                 val iterator = files.keys()
                 while (iterator.hasNext()) {
                     val relative = iterator.next()
-                    if (relative.isBlank() || relative.startsWith("/") || relative.contains("\\\\") ||
+                    if (relative.isBlank() || relative.startsWith("/") || relative.contains("\\") ||
                         relative.split("/").any { it.isBlank() || it == "." || it == ".." }) {
                         throw IllegalArgumentException("غلط project file path: $relative")
                     }
