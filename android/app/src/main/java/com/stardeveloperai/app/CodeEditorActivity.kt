@@ -14,6 +14,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.os.Environment
+import android.os.Build
 import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.Button
@@ -984,6 +985,10 @@ class CodeEditorActivity : Activity() {
             return
         }
         val safeName = filename.text.toString().trim().substringAfterLast('/').ifBlank { "source.txt" }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            saveAs()
+            return
+        }
         try {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, safeName)
