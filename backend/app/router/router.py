@@ -88,6 +88,14 @@ class AIRouter:
         attempted = set()
         for attempt in range(max(1, int(max_retries))):
             selection = self.select_model(task_type, preferred_provider if attempt == 0 else None, budget_constraint)
+            # If the preferred provider is unavailable (for example, rate-limited
+            # or unhealthy), immediately try normal routing instead of failing early.
+            if not selection and attempt == 0 and preferred_provider:
+                logger.info(
+                    "Preferred provider %s is unavailable; falling back to automatic provider selection",
+                    preferred_provider,
+                )
+                selection = self.select_model(task_type, None, budget_constraint)
             if not selection:
                 break
             name, model_name = selection
