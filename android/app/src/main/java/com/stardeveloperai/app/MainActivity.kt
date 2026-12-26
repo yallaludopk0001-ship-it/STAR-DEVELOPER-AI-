@@ -1439,9 +1439,23 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun expandChatForConversation() {
+        // The dashboard cards otherwise consume nearly all vertical space on phones.
+        // Once a message is sent, give the conversation viewport the available height.
+        val root = scroll.parent as? LinearLayout ?: return
+        for (index in 1..3) {
+            root.getChildAt(index)?.visibility = View.GONE
+        }
+        scroll.post {
+            scroll.requestLayout()
+            scroll.fullScroll(View.FOCUS_DOWN)
+        }
+    }
+
     private fun sendMessage() {
         val text = prompt.text.toString().trim()
         if (text.isEmpty()) return
+        expandChatForConversation()
         addMessage("user", text)
         prompt.text.clear()
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(prompt.windowToken, 0)
