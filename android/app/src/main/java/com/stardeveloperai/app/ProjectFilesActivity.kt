@@ -275,7 +275,7 @@ class ProjectFilesActivity : Activity() {
             .setItems(labels) { _, index ->
                 val destination = folders[index]
                 val items = selectedItems.toList()
-                runTransfer(if (move) "Moving selected items..." else "Copying selected items...") {
+                runTransfer(if (move) "Moving selected items..." else "Copying selected items...", clearSelection = true) {
                     var completed = 0
                     items.forEachIndexed { position, item ->
                         if (transferItem(item, destination, move, false)) completed++
@@ -285,13 +285,12 @@ class ProjectFilesActivity : Activity() {
                             }
                         }
                     }
-                    selectedItems.clear()
                     "$completed / ${items.size} items processed."
                 }
             }.show()
     }
 
-    private fun runTransfer(message: String, operation: () -> String) {
+    private fun runTransfer(message: String, clearSelection: Boolean = false, operation: () -> String) {
         if (fileWorker.isShutdown) return
         transferDialog = ProgressDialog(this).apply {
             setProgressStyle(ProgressDialog.STYLE_SPINNER)
@@ -307,6 +306,7 @@ class ProjectFilesActivity : Activity() {
                 if (!isFinishing && !isDestroyed) {
                     transferDialog?.dismiss()
                     transferDialog = null
+                    if (clearSelection) selectedItems.clear()
                     refresh()
                     toast(result)
                 }
