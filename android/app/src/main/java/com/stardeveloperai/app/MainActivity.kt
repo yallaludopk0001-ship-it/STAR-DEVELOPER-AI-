@@ -1174,8 +1174,67 @@ class MainActivity : Activity() {
                 }
                 latestProjectFiles = files
                 val names = files.keys().asSequence().toList().joinToString("\n")
-                addMessage("assistant", "Project تیار ہے! ${files.length()} فائلیں:\n$names\n\nZIP بنانے کے لیے Export ZIP دبائیں۔")
-                Toast.makeText(this, "Project generated successfully", Toast.LENGTH_LONG).show()
+                addMessage("assistant", "Project تیار ہے! ${files.length()} فائلیں:\n$names\n\nپروجیکٹ کو محفوظ کیا جا رہا ہے…")
+                persistGeneratedProject(description, files) { savedDir ->
+                    addMessage("assistant", "پروجیکٹ Project Files میں محفوظ ہوگیا:\n${savedDir.name}/\n\nاب Project Files کھول کر فائلیں دیکھیں یا ترمیم کریں۔ ZIP کے لیے Export ZIP استعمال کریں۔")
+                    Toast.makeText(this, "Project saved in STARProjects/${savedDir.name}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun persistGeneratedProject(description: String, files: JSONObject, onSaved: (File) -> Unit) {
+        projectExecutor.execute {
+            var projectDir: File? = null
+            try {
+                if (files.length() > 500) throw IllegalArgumentException("Project میں 500 سے زیادہ فائلیں ہیں۔")
+                val root = File(filesDir, "STARProjects").apply { if (!exists() && !mkdirs()) error("Project storage نہیں بن سکی۔") }
+                val slug = description.lowercase()
+                    .replace(Regex("[^a-z0-9\\u0600-\\u06FF]+"), "-")
+                    .trim('-').take(36).ifBlank { "generated-project" }
+                var candidate = File(root, slug)
+                var suffix = 2
+                while (candidate.exists()) {
+                    candidate = File(root, "$slug-$suffix")
+                    suffix++
+                }
+                if (!candidate.mkdir()) throw IllegalStateException("نیا project folder نہیں بن سکا۔")
+                projectDir = candidate
+                var totalBytes = 0L
+                val rootCanonical = candidate.canonicalFile
+                val iterator = files.keys()
+                while (iterator.hasNext()) {
+                    val relative = iterator.next()
+                    if (relative.isBlank() || relative.startsWith("/") || relative.contains("\\\\") ||
+                        relative.split("/").any { it.isBlank() || it == "." || it == ".." }) {
+                        throw IllegalArgumentException("غلط project file path: $relative")
+                    }
+                    val value = files.opt(relative)
+                    if (value !is String) throw IllegalArgumentException("فائل کا مواد text نہیں ہے: $relative")
+                    val bytes = value.toByteArray(StandardCharsets.UTF_8)
+                    totalBytes += bytes.size
+                    if (bytes.size > 2 * 1024 * 1024 || totalBytes > 10L * 1024 * 1024) {
+                        throw IllegalArgumentException("Project کا سائز مقررہ حد سے زیادہ ہے۔")
+                    }
+                    val target = File(candidate, relative)
+                    if (!target.canonicalFile.toPath().startsWith(rootCanonical.toPath())) {
+                        throw SecurityException("غیر محفوظ file path مسترد کردیا گیا۔")
+                    }
+                    target.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("فولڈر نہیں بن سکا: $relative") }
+                    val temporary = File(target.parentFile, target.name + ".star-tmp")
+                    temporary.writeBytes(bytes)
+                    if (!temporary.renameTo(target)) {
+                        temporary.delete()
+                        throw IllegalStateException("فائل محفوظ نہیں ہو سکی: $relative")
+                    }
+                }
+                runOnUiThread { onSaved(candidate) }
+            } catch (e: Exception) {
+                projectDir?.deleteRecursively()
+                runOnUiThread {
+                    addMessage("assistant", "Project فائلوں میں محفوظ نہیں ہو سکا: ${e.message}\nآپ کا generated project ابھی اسی گفتگو میں موجود ہے؛ Export ZIP استعمال کر سکتے ہیں۔")
+                    Toast.makeText(this, "Project save failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
