@@ -151,8 +151,8 @@ class CodeEditorActivity : Activity() {
     private class SyntaxColorSpan(color: Int) : ForegroundColorSpan(color)
 
     private fun updateLineNumbers(editable: Editable) {
-        val count = editable.count { it == '\\n' } + 1
-        lineNumbers.text = (1..count).joinToString("\\n")
+        val count = editable.count { it == '\n' } + 1
+        lineNumbers.text = (1..count).joinToString("\n")
     }
 
     private fun openFile() {
