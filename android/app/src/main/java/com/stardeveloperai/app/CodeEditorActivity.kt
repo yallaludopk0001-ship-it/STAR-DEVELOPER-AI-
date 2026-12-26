@@ -287,7 +287,7 @@ class CodeEditorActivity : Activity() {
         try {
             val root = File(filesDir, "STARProjects").canonicalFile
             val target = File(root, relative).canonicalFile
-            if (!target.toPath().startsWith(root.toPath()) || !target.isFile) throw SecurityException("Invalid project path")
+            if (!isWithin(root, target) || !target.isFile) throw SecurityException("Invalid project path")
             if (target.length() > 1024 * 1024) throw IllegalArgumentException("صرف 1 MB تک کی فائل editor میں کھل سکتی ہے۔")
             val source = target.readText(StandardCharsets.UTF_8)
             code.setText(source)
@@ -300,6 +300,12 @@ class CodeEditorActivity : Activity() {
         } catch (e: Exception) {
             Toast.makeText(this, "Project file نہیں کھل سکی: " + e.message, Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun isWithin(parent: File, child: File): Boolean {
+        val rootPath = parent.canonicalPath
+        val childPath = child.canonicalPath
+        return childPath == rootPath || childPath.startsWith(rootPath + File.separator)
     }
 
     private class SyntaxColorSpan(color: Int) : ForegroundColorSpan(color)
@@ -971,7 +977,7 @@ class CodeEditorActivity : Activity() {
             try {
                 val root = File(filesDir, "STARProjects").canonicalFile
                 val target = projectFile.canonicalFile
-                if (!target.toPath().startsWith(root.toPath()) || !target.isFile) throw SecurityException("Project path access denied")
+                if (!isWithin(root, target) || !target.isFile) throw SecurityException("Project path access denied")
                 val temporary = File(target.parentFile, target.name + ".star-tmp")
                 temporary.writeBytes(source.toByteArray(StandardCharsets.UTF_8))
                 if (!temporary.renameTo(target)) { temporary.delete(); throw IllegalStateException("فائل محفوظ نہیں ہو سکی") }
