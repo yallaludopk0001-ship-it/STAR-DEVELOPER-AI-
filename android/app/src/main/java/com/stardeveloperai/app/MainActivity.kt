@@ -1281,7 +1281,7 @@ class MainActivity : Activity() {
                         val item = memories.getJSONObject(index)
                         val note = item.optString("note")
                         val date = item.optString("created_at").replace("T", " ").removeSuffix("Z")
-                        "${index + 1}. $note\\n$date"
+                        "${index + 1}. $note\n$date"
                     }.toTypedArray()
                     val builder = AlertDialog.Builder(this).setTitle("Project Memory · ${memories.length()} notes")
                         .setItems(labels) { _, which ->
