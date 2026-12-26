@@ -16,9 +16,9 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 
 class ProjectFilesActivity : Activity() {
-    private val bg = Color.rgb(9, 14, 28)
-    private val panel = Color.rgb(19, 28, 48)
-    private val accent = Color.rgb(83, 129, 255)
+    private val bg = Color.rgb(7, 9, 22)
+    private val panel = Color.rgb(19, 24, 45)
+    private val accent = Color.rgb(126, 55, 255)
     private lateinit var listing: LinearLayout
     private lateinit var location: TextView
     private lateinit var currentDir: File
@@ -37,15 +37,16 @@ class ProjectFilesActivity : Activity() {
             setBackgroundColor(bg)
         }
         root.addView(TextView(this).apply {
-            text = "▣  PROJECT FILE MANAGER"
-            textSize = 19f
+            text = "✦  PROJECT FILES"
+            textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
         location = TextView(this).apply {
-            textSize = 12f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, dp(7), 0, dp(12))
+            textSize = 11f
+            setTextColor(Color.rgb(185, 198, 222))
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            background = rounded(Color.rgb(17, 23, 42), 12)
         }
         root.addView(location)
 
@@ -58,7 +59,7 @@ class ProjectFilesActivity : Activity() {
             text = "↑  Parent folder"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(43, 55, 78))
+            background = rounded(Color.rgb(37, 46, 72), 11)
             setOnClickListener {
                 if (currentDir != rootDir) {
                     currentDir = currentDir.parentFile ?: rootDir
@@ -104,7 +105,7 @@ class ProjectFilesActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), dp(4), dp(6), dp(4))
-                setBackgroundColor(panel)
+                background = rounded(panel, 13)
             }
             val name = TextView(this).apply {
                 text = (if (file.isDirectory) "📁  " else "📄  ") + file.name
@@ -120,7 +121,7 @@ class ProjectFilesActivity : Activity() {
                 textSize = 10f
                 isAllCaps = false
                 setTextColor(Color.WHITE)
-                setBackgroundColor(Color.rgb(130, 48, 58))
+                background = rounded(Color.rgb(112, 43, 59), 9)
                 setOnClickListener { confirmDelete(file) }
             }
             row.addView(delete)
@@ -217,6 +218,11 @@ class ProjectFilesActivity : Activity() {
                     } else Toast.makeText(this, "Delete نہیں ہو سکا۔", Toast.LENGTH_SHORT).show()
                 }
             }.show()
+    }
+
+    private fun rounded(color: Int, radius: Int) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
