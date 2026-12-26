@@ -39,3 +39,19 @@ def test_ask_raises_gateway_error_when_provider_returns_empty_response():
 
     assert error.value.status_code == 502
     assert error.value.detail["metadata"]["reason"] == "upstream unavailable"
+
+def test_urdu_instruction_preserves_request_message_limit():
+    from backend.app.main import apply_language_instruction
+
+    messages = [
+        {"role": "user", "content": "message " + str(index)}
+        for index in range(99)
+    ]
+    messages[-1]["content"] = "براہ کرم میری مدد کریں"
+
+    result = apply_language_instruction(messages)
+
+    assert len(result) == 100
+    assert result[0]["role"] == "system"
+    assert "اردو" in result[0]["content"]
+    assert result[-1]["content"] == "براہ کرم میری مدد کریں"
