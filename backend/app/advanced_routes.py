@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -37,8 +38,9 @@ def _router(request: Request):
     return ai
 
 
-def _ask(ai, task: str, system: str, prompt: str, max_tokens: int = 4096):
-    response, metadata, provider = ai.route_request(
+async def _ask(ai, task: str, system: str, prompt: str, max_tokens: int = 4096):
+    response, metadata, provider = await run_in_threadpool(
+        ai.route_request,
         task,
         [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
         max_retries=2,
@@ -88,7 +90,7 @@ async def generate_project(payload: ProjectBuildRequest, request: Request):
         f"Project request: {payload.description}\nLanguage: {payload.language}\n"
         f"Framework: {payload.framework or 'choose a suitable minimal option'}"
     )
-    raw, provider = _ask(ai, "coding", "You are a senior software architect and code generator.", prompt, 12000)
+    raw, provider = await _ask(ai, "coding", "You are a senior software architect and code generator.", prompt, 12000)
     try:
         data = json.loads(raw.strip().removeprefix("```json").removesuffix("```").strip())
         files = data.get("files")
@@ -142,7 +144,7 @@ async def fix_code(payload: CodeFixRequest, request: Request):
         f"Code:\n{payload.code}\n\nReturn ONLY the complete corrected code. "
         "Do not claim tests were run. Preserve intended behavior and avoid unrelated changes."
     )
-    code, provider = _ask(ai, "debugging", "You are a careful senior debugging engineer.", prompt, 8000)
+    code, provider = await _ask(ai, "debugging", "You are a careful senior debugging engineer.", prompt, 8000)
     code = re.sub(r"^\s*```[\w+-]*\s*|\s*```\s*$", "", code.strip())
     return {"success": True, "language": payload.language, "provider": provider, "corrected_code": code}
 
@@ -151,13 +153,13 @@ async def fix_code(payload: CodeFixRequest, request: Request):
 async def run_agents(payload: AgentRequest, request: Request):
     ai = _router(request)
     # Three bounded specialist passes; each result is explicitly labeled.
-    planner, planner_provider = _ask(ai, "reasoning",
+    planner, planner_provider = await _ask(ai, "reasoning",
         "You are the planning agent. Break work into a concise implementation plan.",
         f"Task: {payload.task}\nProject context: {payload.project_context}", 2500)
-    engineer, engineer_provider = _ask(ai, "coding",
+    engineer, engineer_provider = await _ask(ai, "coding",
         "You are the implementation agent. Produce concrete implementation guidance and code where useful.",
         f"Task: {payload.task}\nPlan: {planner}\nProject context: {payload.project_context}", 5000)
-    reviewer, reviewer_provider = _ask(ai, "analysis",
+    reviewer, reviewer_provider = await _ask(ai, "analysis",
         "You are an independent code reviewer. Find risks, missing steps and test cases.",
         f"Task: {payload.task}\nPlan: {planner}\nImplementation: {engineer}", 3000)
     return {"success": True, "agents": [
