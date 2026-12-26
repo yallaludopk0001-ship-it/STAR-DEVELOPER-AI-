@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.ClipboardManager
 import android.content.ClipData
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -35,6 +36,7 @@ class CodeEditorActivity : Activity() {
     private lateinit var filename: EditText
     private lateinit var code: EditText
     private lateinit var status: TextView
+    private lateinit var lineNumbers: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,17 +79,37 @@ class CodeEditorActivity : Activity() {
             background = rounded(panel, 12)
             setHorizontallyScrolling(true)
         }
-        val editorScroll = ScrollView(this).apply { addView(code) }
+        lineNumbers = TextView(this).apply {
+            text = "1"
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+            gravity = Gravity.TOP or Gravity.END
+            setTextColor(Color.rgb(104, 119, 153))
+            setPadding(dp(9), dp(12), dp(9), dp(12))
+            setBackgroundColor(Color.rgb(12, 18, 34))
+        }
+        val editorRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(panel, 12)
+            addView(lineNumbers, LinearLayout.LayoutParams(dp(42), -1))
+            addView(code, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        val editorScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(editorRow)
+        }
         root.addView(editorScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val editorTools = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
+        editorTools.addView(secondaryAction("Open") { openFile() },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(5) })
         editorTools.addView(secondaryAction("New") { newDocument() },
-            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(6) })
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(5) })
         editorTools.addView(secondaryAction("Copy") { copyCode() },
-            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(6) })
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(5) })
         editorTools.addView(secondaryAction("Select all") { code.selectAll() },
             LinearLayout.LayoutParams(0, dp(40), 1f))
         root.addView(editorTools, params(top = 8, bottom = 7))
@@ -117,13 +139,56 @@ class CodeEditorActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(editable: Editable?) {
-                editable?.let { applySyntaxHighlighting(it) }
+                editable?.let {
+                    updateLineNumbers(it)
+                    applySyntaxHighlighting(it)
+                }
             }
         })
         setContentView(root)
     }
 
     private class SyntaxColorSpan(color: Int) : ForegroundColorSpan(color)
+
+    private fun updateLineNumbers(editable: Editable) {
+        val count = editable.count { it == '\\n' } + 1
+        lineNumbers.text = (1..count).joinToString("\\n")
+    }
+
+    private fun openFile() {
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try {
+            startActivityForResult(picker, 7401)
+        } catch (e: Exception) {
+            Toast.makeText(this, "File picker دستیاب نہیں: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 7401 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            val content = contentResolver.openInputStream(uri)?.use {
+                it.readBytes().toString(StandardCharsets.UTF_8)
+            } ?: throw IllegalStateException("فائل نہیں کھل سکی")
+            val displayName = contentResolver.query(
+                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else "opened-file.txt"
+            } ?: "opened-file.txt"
+            code.setText(content)
+            filename.setText(displayName)
+            status.text = "Opened: $displayName"
+            code.setSelection(0)
+        } catch (e: Exception) {
+            Toast.makeText(this, "فائل کھولنے میں مسئلہ: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private fun applySyntaxHighlighting(editable: Editable) {
         editable.getSpans(0, editable.length, SyntaxColorSpan::class.java).forEach {
