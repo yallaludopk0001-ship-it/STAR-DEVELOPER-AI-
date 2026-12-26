@@ -766,7 +766,7 @@ class MainActivity : Activity() {
     private fun saveCurrentConversation() {
         if (chatHistory.isEmpty()) return
         val snapshot = JSONArray()
-        chatHistory.forEach { snapshot.put(JSONObject(it.toString())) }
+        chatHistory.takeLast(100).forEach { snapshot.put(JSONObject(it.toString())) }
         val title = chatHistory.firstOrNull { it.optString("role") == "user" }?.optString("content")?.take(80) ?: "New conversation"
         val body = JSONObject().put("id", currentConversationId).put("title", title).put("messages", snapshot)
         networkExecutor.execute {
@@ -1389,7 +1389,7 @@ class MainActivity : Activity() {
                 .put("role", "system")
                 .put("content", "آپ STAR DEVELOPER AI ہیں۔ صارف نے اردو میں بات کی ہے، اس لیے جواب صاف، فطری اور مکمل اردو میں دیں۔ جملے کے الفاظ یا ضروری وضاحتیں نہ چھوڑیں۔ تکنیکی اصطلاحات اور کوڈ ضرورت کے مطابق انگریزی میں رکھیں۔ جواب دینے سے پہلے اپنی اردو عبارت کی روانی اور مکمل ہونے کی جانچ کریں۔"))
         }
-        chatHistory.forEach { requestMessages.add(JSONObject(it.toString())) }
+        chatHistory.takeLast(if (containsUrdu) 99 else 100).forEach { requestMessages.add(JSONObject(it.toString())) }
         networkExecutor.execute {
             val answer = StringBuilder()
             var provider = "AI"
