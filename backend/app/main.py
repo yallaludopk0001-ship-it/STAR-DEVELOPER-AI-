@@ -29,7 +29,7 @@ def apply_language_instruction(messages):
         (message["content"] for message in reversed(messages) if message["role"] == "user"),
         "",
     )
-    if any("\\u0600" <= char <= "\\u06FF" or "\\u0750" <= char <= "\\u077F" for char in latest_user_text):
+    if any("\u0600" <= char <= "\u06FF" or "\u0750" <= char <= "\u077F" for char in latest_user_text):
         urdu_instruction = (
             "زبان کی ہدایت: صارف نے اردو میں سوال کیا ہے، اس لیے مکمل، رواں اور قدرتی اردو میں جواب دیں۔ "
             "اردو الفاظ درست املا اور مکمل حروف کے ساتھ لکھیں؛ الفاظ کو توڑیں، حذف کریں یا رومن اردو میں تبدیل نہ کریں۔ "
