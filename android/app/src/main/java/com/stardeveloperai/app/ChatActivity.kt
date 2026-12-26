@@ -195,8 +195,10 @@ class ChatActivity : Activity() {
                                 answer.append(delta)
                                 val visible = repairMojibake(answer.toString())
                                 runOnUiThread {
-                                    answerBubble.text = visible
-                                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                                    if (!isFinishing && !isDestroyed) {
+                                        answerBubble.text = visible
+                                        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                                    }
                                 }
                             }
                         }
@@ -222,11 +224,6 @@ class ChatActivity : Activity() {
                         answerBubble.text = "جواب حاصل نہیں ہو سکا: ${error.message}\nBackend URL اور سرور چیک کریں۔"
                         finishSending()
                     }
-                }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    answerBubble.text = "جواب حاصل نہیں ہو سکا: ${error.message}\nBackend URL اور سرور چیک کریں۔"
-                    finishSending()
                 }
             } finally {
                 activeConnection?.disconnect()
