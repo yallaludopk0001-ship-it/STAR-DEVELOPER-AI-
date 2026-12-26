@@ -971,10 +971,10 @@ class MainActivity : Activity() {
                 connection.outputStream.use { it.write(request.toString().toByteArray(StandardCharsets.UTF_8)) }
                 val status = connection.responseCode
                 if (status !in 200..299) {
-                    val errorBody = connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                    val errorBody = connection.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: ""
                     throw IllegalStateException("Backend HTTP $status: $errorBody")
                 }
-                connection.inputStream.bufferedReader().useLines { lines ->
+                connection.inputStream.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
                     lines.forEach { line ->
                         if (line.startsWith("data:")) {
                             val event = JSONObject(line.removePrefix("data:").trim())
