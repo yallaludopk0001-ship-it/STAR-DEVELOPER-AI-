@@ -111,7 +111,7 @@ class ProjectTerminalActivity : Activity() {
                     appendLine("/STARProjects" + if (relative.isBlank()) "" else "/$relative")
                 }
                 "ls" -> {
-                    val files = currentDir!!.listFiles()?.sortedBy { it.name.lowercase() } ?: emptyList()
+                    val files = currentDir!!.listFiles()?.filter { isInside(it) }?.sortedBy { it.name.lowercase() } ?: emptyList()
                     if (files.isEmpty()) appendLine("(empty)") else files.forEach {
                         appendLine((if (it.isDirectory) "[DIR] " else "[FILE] ") + it.name)
                     }
@@ -232,15 +232,28 @@ class ProjectTerminalActivity : Activity() {
         var copiedBytes = 0L
         fun copyNode(from: File, to: File, depth: Int) {
             if (depth > 12) throw IllegalArgumentException("Folder nesting exceeds 12 levels.")
+            if (!isInside(from) || !isInside(to)) throw SecurityException("Copy path escapes STARProjects.")
             if (from.isDirectory) {
                 if (!to.mkdir()) throw IllegalStateException("Could not create folder: " + to.name)
                 val children = from.listFiles() ?: throw IllegalStateException("Could not read folder: " + from.name)
-                children.forEach { child -> copyNode(child, File(to, child.name), depth + 1) }
+                children.forEach { child ->
+                    if (!isInside(child)) throw SecurityException("Folder contains an unsafe linked path.")
+                    copyNode(child, File(to, child.name), depth + 1)
+                }
             } else {
                 copiedFiles++
                 copiedBytes += from.length()
                 if (copiedFiles > 1000 || copiedBytes > 20L * 1024 * 1024) throw IllegalArgumentException("Copy limit exceeded (1000 files / 20 MB).")
-                from.inputStream().use { input -> to.outputStream().use { output -> input.copyTo(output) } }
+                from.inputStream().use { input ->
+                    to.outputStream().use { output ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                }
             }
         }
         copyNode(source, destination, 0)
@@ -271,11 +284,15 @@ class ProjectTerminalActivity : Activity() {
         return path == rootDir.canonicalPath || path.startsWith(rootDir.canonicalPath + File.separator)
     }
 
-    private fun showTree(dir: File, indent: String) {
-        dir.listFiles()?.sortedBy { it.name.lowercase() }?.forEach { item ->
+    private fun showTree(dir: File, indent: String, depth: Int = 0, budget: IntArray = intArrayOf(0)) {
+        if (depth >= 12 || budget[0] >= 1000) return
+        dir.listFiles()?.filter { isInside(it) }?.sortedBy { it.name.lowercase() }?.forEach { item ->
+            if (budget[0] >= 1000) return
+            budget[0]++
             appendLine(indent + (if (item.isDirectory) "[+] " else " - ") + item.name)
-            if (item.isDirectory) showTree(item, indent + "  ")
+            if (item.isDirectory) showTree(item, indent + "  ", depth + 1, budget)
         }
+        if (budget[0] >= 1000) appendLine(indent + "... tree output limited to 1000 items.")
     }
 
     private fun appendLine(value: String) {
