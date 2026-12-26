@@ -22,6 +22,7 @@ class AIWorkspaceActivity : Activity() {
     private val accent = Color.rgb(139, 92, 246)
     private lateinit var toolGrid: LinearLayout
     private lateinit var search: EditText
+    private lateinit var resultCount: TextView
 
     private data class Tool(val icon: String, val title: String, val subtitle: String, val group: String, val action: String, val tint: Int)
 
@@ -125,7 +126,8 @@ class AIWorkspaceActivity : Activity() {
 
         val sectionHeader = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         sectionHeader.addView(label("EXPLORE TOOLS", 11f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
-        sectionHeader.addView(label("12 AVAILABLE", 9f, muted, true))
+        resultCount = label("${tools.size} AVAILABLE", 9f, muted, true)
+        sectionHeader.addView(resultCount)
         content.addView(sectionHeader, params(bottom = 10))
         toolGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(toolGrid)
@@ -169,7 +171,9 @@ class AIWorkspaceActivity : Activity() {
 
     private fun renderTools(query: String) {
         toolGrid.removeAllViews()
-        val filtered = tools.filter { (it.title + " " + it.subtitle + " " + it.group).contains(query.trim(), true) }
+        val term = query.trim()
+        val filtered = tools.filter { (it.title + " " + it.subtitle + " " + it.group).contains(term, true) }
+        resultCount.text = if (term.isEmpty()) "${tools.size} AVAILABLE" else "${filtered.size} MATCHING"
         if (filtered.isEmpty()) {
             toolGrid.addView(TextView(this).apply {
                 text = "کوئی tool نہیں ملا۔ دوسرا لفظ تلاش کریں۔"
@@ -204,6 +208,7 @@ class AIWorkspaceActivity : Activity() {
             background = rounded(panel, 16, Color.rgb(39, 48, 74))
             isClickable = true
             isFocusable = true
+            contentDescription = "${tool.title}. ${tool.subtitle}"
             setOnClickListener { openTool(tool.action) }
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
