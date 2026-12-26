@@ -24,6 +24,12 @@ AI_PROVIDERS = {
         "models": [],
         "api_key_env": "OPENAI_API_KEY",
     },
+    "deepseek": {
+        "name": "DeepSeek",
+        "base_url": "https://api.deepseek.com",
+        "models": [],
+        "api_key_env": "DEEPSEEK_API_KEY",
+    },
     "anthropic": {
         "name": "Anthropic",
         "base_url": "https://api.anthropic.com",

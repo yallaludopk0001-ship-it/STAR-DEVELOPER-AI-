@@ -1,12 +1,16 @@
 """STAR DEVELOPER AI - AI Model Manager"""
 
 import asyncio
+import logging
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 
-from ...database.models import AIProvider, AIModel
-from ...database.database import get_db
-from ...router.router import AIRouter
+from ..database.models import AIProvider, AIModel
+from ..database.database import get_db
+from ..router.router import AIRouter
+
+
+logger = logging.getLogger(__name__)
 
 
 class ModelManager:

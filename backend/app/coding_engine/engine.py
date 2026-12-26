@@ -8,13 +8,15 @@ import logging
 from typing import Dict, List, Optional, Any, Tuple
 from pathlib import Path
 
+from ..router.router import AIRouter
+
 logger = logging.getLogger(__name__)
 
 
 class CodingEngine:
     """AI-powered coding engine for code generation and project management."""
     
-    def __init__(self, router: AIRouter, model_manager: ModelManager):
+    def __init__(self, router: AIRouter, model_manager: Optional[Any] = None):
         self.router = router
         self.model_manager = model_manager
         self.supported_languages = {
@@ -49,14 +51,15 @@ Provide:
 Keep it concise and practical. Return as JSON format."""
         
         # Generate using AI
-        project_structure = self._generate_with_ai(prompt)
+        project_structure = self._generate_with_ai(prompt, technology=technology)
         
         return project_structure
     
     def _generate_with_ai(
         self, 
         prompt: str,
-        model_name: Optional[str] = None
+        model_name: Optional[str] = None,
+        technology: str = "python",
     ) -> Dict[str, Any]:
         """Generate code using AI model."""
         # Select appropriate model based on task
@@ -74,7 +77,7 @@ Keep it concise and practical. Return as JSON format."""
         ]
         
         try:
-            response, metadata = self.router.route_request(
+            response, metadata, actual_provider = self.router.route_request(
                 "coding",
                 messages,
                 max_retries=2,
@@ -132,35 +135,28 @@ Keep it concise and practical. Return as JSON format."""
         framework: Optional[str] = None,
         existing_code: Optional[str] = None,
     ) -> str:
-        """Generate source code based on description."""
-        
+        """Generate source code and return the provider's text response."""
         if language not in self.supported_languages:
             language = "python"
-        
-        # Build prompt
-        prompt_parts = [
-            f"Generate {language} source code:",
-            f"Description: {description}",
-        ]
-        
+        prompt_parts = [f"Generate {language} source code:", f"Description: {description}"]
         if framework:
             prompt_parts.append(f"Framework: {framework}")
-        
         if existing_code:
             prompt_parts.append(f"Modify/extend this existing code:\n{existing_code}")
-        
-        prompt_parts.append(
-            "Return only the code, no explanations or markdown formatting."
-        )
-        
-        prompt = "\n".join(prompt_parts)
-        
-        # Generate using AI
-        code = self._generate_with_ai(prompt, model_name=None)
-        
-        # This is simplified - in full implementation, would use router
-        return code if code else "# Code generation failed, please try again"
-    
+        prompt_parts.append("Return only the code, no explanations or markdown formatting.")
+        messages = [
+            {"role": "system", "content": "You are a senior software engineer. Return complete, safe, functional source code."},
+            {"role": "user", "content": "\n".join(prompt_parts)},
+        ]
+        try:
+            response, metadata, provider_name = self.router.route_request("coding", messages, max_retries=3)
+            if response:
+                return response
+            logger.error("Code generation failed: %s", metadata)
+        except Exception:
+            logger.exception("AI source-code generation failed")
+        return "# Code generation failed: no configured AI provider succeeded"
+
     def read_project(self, project_path: str) -> Dict[str, Any]:
         """Read and understand an existing project."""
         project_path = Path(project_path)

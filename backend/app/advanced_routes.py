@@ -1,0 +1,201 @@
+"""Project generation, code repair, agent workflow, export and memory APIs."""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import sqlite3
+import zipfile
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v1", tags=["advanced-workspace"])
+DB_PATH = Path(os.getenv("STAR_WORKSPACE_DB", str(Path(__file__).resolve().parent / "data" / "workspace.sqlite3")))
+
+
+def _db():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(DB_PATH, timeout=10)
+    db.execute("""CREATE TABLE IF NOT EXISTS project_memory (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id TEXT NOT NULL,
+        note TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    )""")
+    return db
+
+
+def _router(request: Request):
+    ai = getattr(request.app.state, "ai_router", None)
+    if ai is None or not ai.providers:
+        raise HTTPException(status_code=503, detail="No AI providers are configured")
+    return ai
+
+
+async def _ask(ai, task: str, system: str, prompt: str, max_tokens: int = 4096):
+    response, metadata, provider = await run_in_threadpool(
+        ai.route_request,
+        task,
+        [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+        max_retries=2,
+        max_tokens=max_tokens,
+    )
+    if not response:
+        raise HTTPException(status_code=502, detail={"message": "AI request failed", "metadata": metadata or {}})
+    return response, provider
+
+
+class ProjectBuildRequest(BaseModel):
+    description: str = Field(min_length=10, max_length=12000)
+    language: str = Field(default="python", max_length=40)
+    framework: str | None = Field(default=None, max_length=100)
+    project_id: str = Field(default="new-project", min_length=1, max_length=80, pattern="^[a-zA-Z0-9_-]+$")
+
+
+class CodeFixRequest(BaseModel):
+    language: str = Field(default="python", max_length=40)
+    code: str = Field(min_length=1, max_length=50000)
+    error: str = Field(min_length=1, max_length=12000)
+
+
+class AgentRequest(BaseModel):
+    task: str = Field(min_length=5, max_length=12000)
+    project_context: str = Field(default="", max_length=12000)
+
+
+class MemoryRequest(BaseModel):
+    project_id: str = Field(min_length=1, max_length=80, pattern="^[a-zA-Z0-9_-]+$")
+    note: str = Field(min_length=1, max_length=4000)
+
+
+class ExportRequest(BaseModel):
+    project_name: str = Field(default="star-project", min_length=1, max_length=80, pattern="^[a-zA-Z0-9_-]+$")
+    files: dict[str, str] = Field(min_length=1, max_length=500)
+
+
+@router.post("/projects/generate")
+async def generate_project(payload: ProjectBuildRequest, request: Request):
+    ai = _router(request)
+    prompt = (
+        "Create a small but complete, runnable software project. Return ONLY valid JSON with "
+        'this shape: {"files":{"relative/path.ext":"complete file contents"},"instructions":"run instructions"}. '
+        "Include README and required dependency/config files. Keep every file text-only. "
+        "Do not include markdown fences. Never include secrets.\n"
+        f"Project request: {payload.description}\nLanguage: {payload.language}\n"
+        f"Framework: {payload.framework or 'choose a suitable minimal option'}"
+    )
+    raw, provider = await _ask(ai, "coding", "You are a senior software architect and code generator.", prompt, 12000)
+    try:
+        data = json.loads(raw.strip().removeprefix("```json").removesuffix("```").strip())
+        files = data.get("files")
+        if not isinstance(files, dict) or not files:
+            raise ValueError("missing files object")
+        # Validate paths and bound total output before returning it.
+        safe_files = {}
+        total = 0
+        for name, content in files.items():
+            path = PurePosixPath(str(name))
+            if path.is_absolute() or not path.parts or any(part in ("", ".", "..") for part in path.parts):
+                raise ValueError("unsafe file path")
+            if not isinstance(content, str):
+                raise ValueError("file content must be text")
+            total += len(content.encode("utf-8"))
+            if total > 2_000_000:
+                raise ValueError("generated project exceeds 2 MB")
+            safe_files[str(path)] = content
+        return {"success": True, "project_id": payload.project_id, "provider": provider,
+                "files": safe_files, "instructions": str(data.get("instructions", ""))[:4000]}
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=502, detail=f"AI did not return a valid project file map: {exc}")
+
+
+@router.post("/projects/export")
+async def export_project(payload: ExportRequest):
+    output = io.BytesIO()
+    total_bytes = 0
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, content in payload.files.items():
+            path = PurePosixPath(name)
+            if path.is_absolute() or not path.parts or any(part in ("", ".", "..") for part in path.parts):
+                raise HTTPException(status_code=422, detail=f"Unsafe project path: {name}")
+            if not isinstance(content, str):
+                raise HTTPException(status_code=422, detail="All file contents must be text")
+            encoded = content.encode("utf-8")
+            total_bytes += len(encoded)
+            if len(encoded) > 2 * 1024 * 1024 or total_bytes > 10 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="Project export limit is 2 MB per file and 10 MB total")
+            archive.writestr(f"{payload.project_name}/{path.as_posix()}", encoded)
+    output.seek(0)
+    return StreamingResponse(output, media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{payload.project_name}.zip"'})
+
+
+@router.post("/code/fix")
+async def fix_code(payload: CodeFixRequest, request: Request):
+    ai = _router(request)
+    prompt = (
+        f"Language: {payload.language}\nError or failing test:\n{payload.error}\n\n"
+        f"Code:\n{payload.code}\n\nReturn ONLY the complete corrected code. "
+        "Do not claim tests were run. Preserve intended behavior and avoid unrelated changes."
+    )
+    code, provider = await _ask(ai, "debugging", "You are a careful senior debugging engineer.", prompt, 8000)
+    code = re.sub(r"^\s*```[\w+-]*\s*|\s*```\s*$", "", code.strip())
+    return {"success": True, "language": payload.language, "provider": provider, "corrected_code": code}
+
+
+@router.post("/agents/run")
+async def run_agents(payload: AgentRequest, request: Request):
+    ai = _router(request)
+    # Three bounded specialist passes; each result is explicitly labeled.
+    planner, planner_provider = await _ask(ai, "reasoning",
+        "You are the planning agent. Break work into a concise implementation plan.",
+        f"Task: {payload.task}\nProject context: {payload.project_context}", 2500)
+    engineer, engineer_provider = await _ask(ai, "coding",
+        "You are the implementation agent. Produce concrete implementation guidance and code where useful.",
+        f"Task: {payload.task}\nPlan: {planner}\nProject context: {payload.project_context}", 5000)
+    reviewer, reviewer_provider = await _ask(ai, "analysis",
+        "You are an independent code reviewer. Find risks, missing steps and test cases.",
+        f"Task: {payload.task}\nPlan: {planner}\nImplementation: {engineer}", 3000)
+    return {"success": True, "agents": [
+        {"role": "planner", "provider": planner_provider, "result": planner},
+        {"role": "engineer", "provider": engineer_provider, "result": engineer},
+        {"role": "reviewer", "provider": reviewer_provider, "result": reviewer},
+    ]}
+
+
+@router.get("/memory/{project_id}")
+async def get_project_memory(project_id: str):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", project_id):
+        raise HTTPException(status_code=422, detail="Invalid project_id")
+    with _db() as db:
+        rows = db.execute("SELECT id, note, created_at FROM project_memory WHERE project_id=? ORDER BY id DESC LIMIT 100",
+                          (project_id,)).fetchall()
+    return {"project_id": project_id, "memories": [
+        {"id": row[0], "note": row[1], "created_at": row[2]} for row in rows]}
+
+
+@router.post("/memory")
+async def add_project_memory(payload: MemoryRequest):
+    note = payload.note.strip()
+    if not note:
+        raise HTTPException(status_code=422, detail="Memory note cannot be blank")
+    with _db() as db:
+        cursor = db.execute("INSERT INTO project_memory(project_id,note) VALUES(?,?)",
+                             (payload.project_id, note))
+        memory_id = cursor.lastrowid
+    return {"success": True, "id": memory_id, "project_id": payload.project_id}
+
+
+@router.delete("/memory/{memory_id}")
+async def delete_project_memory(memory_id: int):
+    with _db() as db:
+        cursor = db.execute("DELETE FROM project_memory WHERE id=?", (memory_id,))
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Memory note not found")
+    return {"success": True}

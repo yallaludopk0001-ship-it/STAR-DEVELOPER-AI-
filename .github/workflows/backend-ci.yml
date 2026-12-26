@@ -3,7 +3,7 @@ name: Backend CI/CD
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, fix/ai-engine-provider-routing]
   pull_request:
     branches: [master, main]
   workflow_dispatch:
@@ -14,7 +14,7 @@ permissions:
 jobs:
   test:
     name: Run Python Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout code
@@ -51,7 +51,7 @@ jobs:
 
   security:
     name: Dependency Security Scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout code
@@ -73,7 +73,7 @@ jobs:
 
   docker:
     name: Build and Push Docker Image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     if: github.event_name != 'pull_request'
 
@@ -109,7 +109,7 @@ jobs:
         if: steps.credentials.outputs.available == 'true'
         uses: docker/build-push-action@v6
         with:
-          context: ./backend
+          context: .
           file: ./backend/Dockerfile
           push: true
           tags: yallaludopk0001-ship-it/star-developer-ai-backend:latest
