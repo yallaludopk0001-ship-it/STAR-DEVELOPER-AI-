@@ -263,15 +263,15 @@ class ProjectFilesActivity : Activity() {
     }
 
     private fun chooseDestination(file: File, move: Boolean) {
-        val folders = listOf(currentDir) + (currentDir.listFiles()?.filter { it.isDirectory } ?: emptyList())
-        val labels = folders.map { if (it == currentDir) "Current folder" else it.name }.toTypedArray()
+        val folders = destinationFolders()
+        val labels = folders.map { it.relativeTo(rootDir).path.ifBlank { "Projects (root)" } }.toTypedArray()
         AlertDialog.Builder(this).setTitle(if (move) "Move to folder" else "Copy to folder")
             .setItems(labels) { _, index -> transferItem(file, folders[index], move) }.show()
     }
 
     private fun chooseBulkDestination(move: Boolean) {
-        val folders = listOf(currentDir) + (currentDir.listFiles()?.filter { it.isDirectory } ?: emptyList())
-        val labels = folders.map { if (it == currentDir) "Current folder" else it.name }.toTypedArray()
+        val folders = destinationFolders()
+        val labels = folders.map { it.relativeTo(rootDir).path.ifBlank { "Projects (root)" } }.toTypedArray()
         AlertDialog.Builder(this).setTitle(if (move) "Move selected to folder" else "Copy selected to folder")
             .setItems(labels) { _, index ->
                 val destination = folders[index]
@@ -283,7 +283,7 @@ class ProjectFilesActivity : Activity() {
     }
 
     private fun transferItem(source: File, folder: File, move: Boolean, notify: Boolean = true): Boolean {
-        if (!isSafeChild(source) || !isSafeChild(folder) || !folder.isDirectory) return false
+        if (!isSafeChild(source) || !isWithinRoot(folder) || !folder.isDirectory) return false
         val target = File(folder, source.name).canonicalFile
         if (!isSafeChild(target) || target.exists() || target == source.canonicalFile) {
             if (notify) toast("Destination exists or is not allowed.")
@@ -321,6 +321,26 @@ class ProjectFilesActivity : Activity() {
                 items.forEach { if (isSafeChild(it) && it.parentFile?.canonicalFile == currentDir.canonicalFile && it.deleteRecursively()) deleted++ }
                 selectedItems.clear(); refresh(); toast("$deleted / ${items.size} items deleted.")
             }.show()
+    }
+
+    private fun destinationFolders(): List<File> {
+        val folders = linkedMapOf<String, File>()
+        var parent: File? = currentDir
+        while (parent != null && isWithinRoot(parent)) {
+            folders[parent.canonicalPath] = parent
+            if (parent.canonicalFile == rootDir.canonicalFile) break
+            parent = parent.parentFile
+        }
+        (currentDir.listFiles()?.filter { it.isDirectory } ?: emptyList()).forEach {
+            if (isWithinRoot(it)) folders[it.canonicalPath] = it
+        }
+        return folders.values.toList()
+    }
+
+    private fun isWithinRoot(file: File): Boolean {
+        val root = rootDir.canonicalFile.toPath()
+        val path = file.canonicalFile.toPath()
+        return path == root || path.startsWith(root)
     }
 
     private fun isSafeChild(file: File): Boolean {
