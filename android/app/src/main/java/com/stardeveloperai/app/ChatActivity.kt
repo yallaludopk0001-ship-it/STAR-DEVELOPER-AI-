@@ -452,6 +452,9 @@ class ChatActivity : Activity() {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(16), dp(8), dp(16), 0)
                         addView(search, LinearLayout.LayoutParams(-1, dp(48)))
+                        addView(label("گفتگو حذف کرنے کے لیے اسے دیر تک دبائیں", 11f, muted, false).apply {
+                            setPadding(dp(3), dp(8), dp(3), dp(5))
+                        })
                         addView(list, LinearLayout.LayoutParams(-1, dp(360)))
                     }
                     val dialog = AlertDialog.Builder(this).setTitle("Your Chat Sessions")
