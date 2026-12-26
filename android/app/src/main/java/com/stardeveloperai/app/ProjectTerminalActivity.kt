@@ -116,7 +116,7 @@ class ProjectTerminalActivity : Activity() {
                         appendLine((if (it.isDirectory) "[DIR] " else "[FILE] ") + it.name)
                     }
                 }
-                "tree" -> showTree(rootDir, "")
+                "tree" -> showTree(currentDir ?: rootDir, "")
                 "cd" -> {
                     val target = args.firstOrNull() ?: ""
                     val next = if (target == "..") currentDir!!.parentFile ?: rootDir else resolve(target)
@@ -292,7 +292,7 @@ class ProjectTerminalActivity : Activity() {
             appendLine(indent + (if (item.isDirectory) "[+] " else " - ") + item.name)
             if (item.isDirectory) showTree(item, indent + "  ", depth + 1, budget)
         }
-        if (budget[0] >= 1000) appendLine(indent + "... tree output limited to 1000 items.")
+        if (depth == 0 && budget[0] >= 1000) appendLine("... tree output limited to 1000 items.")
     }
 
     private fun appendLine(value: String) {
