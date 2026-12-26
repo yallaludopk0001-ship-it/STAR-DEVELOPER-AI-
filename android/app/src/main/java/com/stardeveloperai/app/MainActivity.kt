@@ -976,7 +976,14 @@ class MainActivity : Activity() {
         chatHistory.add(JSONObject().put("role", "user").put("content", text))
         saveCurrentConversation()
         val responseBubble = addMessage("assistant", "STAR AI جواب تیار کر رہا ہے...")
-        val requestMessages = chatHistory.map { JSONObject(it.toString()) }
+        val requestMessages = mutableListOf<JSONObject>()
+        val containsUrdu = text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' }
+        if (containsUrdu) {
+            requestMessages.add(JSONObject()
+                .put("role", "system")
+                .put("content", "آپ STAR DEVELOPER AI ہیں۔ صارف نے اردو میں بات کی ہے، اس لیے جواب صاف، فطری اور مکمل اردو میں دیں۔ جملے کے الفاظ یا ضروری وضاحتیں نہ چھوڑیں۔ تکنیکی اصطلاحات اور کوڈ ضرورت کے مطابق انگریزی میں رکھیں۔ جواب دینے سے پہلے اپنی اردو عبارت کی روانی اور مکمل ہونے کی جانچ کریں۔"))
+        }
+        chatHistory.forEach { requestMessages.add(JSONObject(it.toString())) }
         networkExecutor.execute {
             val answer = StringBuilder()
             var provider = "AI"
@@ -1007,7 +1014,7 @@ class MainActivity : Activity() {
                             val delta = event.optString("delta", "")
                             if (delta.isNotEmpty()) {
                                 answer.append(delta)
-                                val visible = "[$provider] " + repairMojibake(answer.toString())
+                                val visible = repairMojibake(answer.toString())
                                 runOnUiThread {
                                     responseBubble.text = visible
                                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
@@ -1022,7 +1029,7 @@ class MainActivity : Activity() {
                 chatHistory.add(JSONObject().put("role", "assistant").put("content", finalAnswer))
                 runOnUiThread {
                     latestAssistantResponse = finalAnswer
-                    responseBubble.text = "[$provider] $finalAnswer"
+                    responseBubble.text = finalAnswer
                     saveCurrentConversation()
                 }
             } catch (error: Exception) {
