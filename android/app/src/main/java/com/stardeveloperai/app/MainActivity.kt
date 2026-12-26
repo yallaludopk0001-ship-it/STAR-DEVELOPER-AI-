@@ -214,6 +214,7 @@ class MainActivity : Activity() {
             val initial = prompt.text.toString().trim()
             val chatIntent = Intent(this, ChatActivity::class.java)
             if (initial.isNotEmpty()) chatIntent.putExtra("initial_prompt", initial)
+            prompt.text.clear()
             startActivity(chatIntent)
         }
         composer.addView(send, LinearLayout.LayoutParams(dp(46), dp(43)))
