@@ -463,7 +463,45 @@ class MainActivity : Activity() {
         card.addView(bottomRow)
         card.addView(systemStatusRow(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         card.addView(projectOverviewCard(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        card.addView(aiServiceStatusCard(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         return card
+    }
+
+    private fun aiServiceStatusCard(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(9), dp(8))
+            background = rounded(Color.rgb(13, 20, 43), 12)
+        }
+        val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        copy.addView(TextView(this).apply {
+            text = "AI SERVICE STATUS"
+            textSize = 9f
+            letterSpacing = 0.6f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.rgb(190, 177, 255))
+        })
+        copy.addView(TextView(this).apply {
+            text = "Backend health check • Model availability is confirmed by a successful AI request"
+            textSize = 9f
+            setTextColor(muted)
+            setPadding(0, dp(3), 0, 0)
+            maxLines = 2
+        })
+        row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        val check = Button(this).apply {
+            text = "Check"
+            textSize = 10f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(48, 83, 164), 10)
+            setPadding(dp(9), 0, dp(9), 0)
+            minHeight = dp(34)
+            setOnClickListener { checkBackendStatus() }
+        }
+        row.addView(check)
+        return row
     }
 
     private fun projectOverviewCard(): View {
