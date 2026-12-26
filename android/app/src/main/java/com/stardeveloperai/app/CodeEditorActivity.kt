@@ -302,11 +302,8 @@ class CodeEditorActivity : Activity() {
         }
     }
 
-    private fun isWithin(parent: File, child: File): Boolean {
-        val rootPath = parent.canonicalPath
-        val childPath = child.canonicalPath
-        return childPath == rootPath || childPath.startsWith(rootPath + File.separator)
-    }
+    private fun isWithin(parent: File, child: File): Boolean =
+        ProjectPathGuard.isWithin(parent, child)
 
     private class SyntaxColorSpan(color: Int) : ForegroundColorSpan(color)
 
