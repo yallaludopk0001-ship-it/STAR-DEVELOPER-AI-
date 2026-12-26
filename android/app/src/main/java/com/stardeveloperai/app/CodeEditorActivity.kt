@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
@@ -41,6 +42,8 @@ class CodeEditorActivity : Activity() {
     private val redoHistory = mutableListOf<String>()
     private var lastSnapshot = ""
     private var restoringHistory = false
+    private var applyingAutoIndent = false
+    private var currentDocumentUri: Uri? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,6 +129,8 @@ class CodeEditorActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(6) })
         historyTools.addView(secondaryAction("Redo  ↷") { redo() },
             LinearLayout.LayoutParams(0, dp(36), 1f))
+        historyTools.addView(secondaryAction("Save As") { saveAs() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { leftMargin = dp(6) })
         root.addView(historyTools, params(bottom = 7))
 
         status = TextView(this).apply {
@@ -154,6 +159,22 @@ class CodeEditorActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(editable: Editable?) {
                 editable?.let {
+                    if (!applyingAutoIndent) {
+                        val cursor = code.selectionStart
+                        if (cursor > 0 && cursor <= it.length && it[cursor - 1] == '\n') {
+                            val lineStart = it.lastIndexOf("\n", (cursor - 2).coerceAtLeast(0)).let { index -> if (index < 0) 0 else index + 1 }
+                            val previousLine = it.subSequence(lineStart, cursor - 1).toString()
+                            val indent = previousLine.takeWhile { ch -> ch == ' ' || ch == '\t' }
+                            val extraIndent = if (previousLine.trimEnd().endsWith("{")) "    " else ""
+                            val insertion = indent + extraIndent
+                            if (insertion.isNotEmpty()) {
+                                applyingAutoIndent = true
+                                it.insert(cursor, insertion)
+                                code.setSelection(cursor + insertion.length)
+                                applyingAutoIndent = false
+                            }
+                        }
+                    }
                     val current = it.toString()
                     if (!restoringHistory && current != lastSnapshot) {
                         undoHistory.add(lastSnapshot)
@@ -227,8 +248,21 @@ class CodeEditorActivity : Activity() {
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 7401 || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == 7402) {
+            currentDocumentUri = uri
+            try {
+                data.flags.let { flags ->
+                    contentResolver.takePersistableUriPermission(
+                        uri, flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    )
+                }
+            } catch (_: Exception) { }
+            writeToUri(uri, "File saved")
+            return
+        }
+        if (requestCode != 7401) return
         try {
             val content = contentResolver.openInputStream(uri)?.use {
                 it.readBytes().toString(StandardCharsets.UTF_8)
@@ -240,6 +274,7 @@ class CodeEditorActivity : Activity() {
             } ?: "opened-file.txt"
             code.setText(content)
             resetHistory(content)
+            currentDocumentUri = uri
             filename.setText(displayName)
             status.text = "Opened: $displayName"
             code.setSelection(0)
@@ -321,6 +356,7 @@ class CodeEditorActivity : Activity() {
             .setPositiveButton("Clear editor") { _, _ ->
                 code.setText("")
                 resetHistory("")
+                currentDocumentUri = null
                 filename.setText("Main.kt")
                 status.text = "New document • READY"
             }
@@ -390,10 +426,41 @@ class CodeEditorActivity : Activity() {
         }
     }
 
+    private fun saveAs() {
+        val safeName = filename.text.toString().trim().substringAfterLast('/').ifBlank { "source.txt" }
+        val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, safeName)
+        }
+        try {
+            startActivityForResult(picker, 7402)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Save As دستیاب نہیں: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun writeToUri(uri: Uri, successMessage: String) {
+        val source = code.text.toString()
+        try {
+            contentResolver.openOutputStream(uri, "wt")?.use {
+                it.write(source.toByteArray(StandardCharsets.UTF_8))
+            } ?: throw IllegalStateException("Could not write file")
+            status.text = successMessage
+            Toast.makeText(this, successMessage, Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun saveCode() {
         val source = code.text.toString()
         if (source.isBlank()) {
             Toast.makeText(this, "کوڈ خالی ہے۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        currentDocumentUri?.let {
+            writeToUri(it, "Saved changes to current file")
             return
         }
         val safeName = filename.text.toString().trim().substringAfterLast('/').ifBlank { "source.txt" }
