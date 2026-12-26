@@ -101,7 +101,8 @@ class ProjectTerminalActivity : Activity() {
         if (raw.isBlank()) return
         appendLine("\n$ ${currentDir?.name ?: "STARProjects"} > $raw")
         try {
-            val parts = raw.split(Regex("\\s+"))
+            val parts = tokenize(raw)
+            if (parts.isEmpty()) return
             val args = parts.drop(1)
             when (parts[0].lowercase()) {
                 "help" -> appendLine("help                 Show commands\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nmv <src> <dest>      Move or rename item\ncp <src> <dest>      Copy file or folder\nclear                Clear screen\n\nOnly STARProjects is accessible; no system shell is executed.")
@@ -199,6 +200,31 @@ class ProjectTerminalActivity : Activity() {
         } catch (e: Exception) {
             appendLine("Error: " + (e.message ?: "command failed"))
         }
+    }
+
+    private fun tokenize(input: String): List<String> {
+        val result = mutableListOf<String>()
+        val token = StringBuilder()
+        var quote: Char? = null
+        var escaping = false
+        var started = false
+        for (ch in input) {
+            if (escaping) { token.append(ch); escaping = false; started = true; continue }
+            if (ch == '\\\\' && quote != null) { escaping = true; continue }
+            if (quote != null) {
+                if (ch == quote) quote = null else token.append(ch)
+                started = true
+            } else if (ch == '\'' || ch == '"') {
+                quote = ch
+                started = true
+            } else if (ch.isWhitespace()) {
+                if (started) { result.add(token.toString()); token.setLength(0); started = false }
+            } else { token.append(ch); started = true }
+        }
+        if (escaping) token.append('\\\\')
+        if (quote != null) throw IllegalArgumentException("Quoted path مکمل نہیں ہے۔")
+        if (started) result.add(token.toString())
+        return result
     }
 
     private fun copyEntrySafely(source: File, destination: File) {
