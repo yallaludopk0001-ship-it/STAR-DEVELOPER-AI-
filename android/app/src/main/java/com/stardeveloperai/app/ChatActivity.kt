@@ -8,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.BackgroundColorSpan
@@ -169,9 +168,12 @@ class ChatActivity : Activity() {
         if (containsUrdu) requestMessages.add(JSONObject().put("role", "system").put("content",
             "آپ STAR DEVELOPER AI ہیں۔ صارف نے اردو میں بات کی ہے، اس لیے جواب صاف، فطری اور مکمل اردو میں دیں۔ تکنیکی اصطلاحات اور کوڈ ضرورت کے مطابق انگریزی میں رکھیں۔"))
         history.takeLast(if (containsUrdu) 99 else 100).forEach { requestMessages.add(JSONObject(it.toString())) }
+        // Keep a live assistant record so interrupted streams can be resumed from the last checkpoint.
+        history.add(JSONObject().put("role", "assistant").put("content", "…"))
 
         executor.execute {
             val answer = StringBuilder()
+            var lastPersistedLength = 0
             var activeConnection: HttpURLConnection? = null
             try {
                 val connection = (URL(backendUrl() + "/api/v1/chat/stream").openConnection() as HttpURLConnection).apply {
@@ -199,6 +201,13 @@ class ChatActivity : Activity() {
                             val delta = event.optString("delta", "")
                             if (delta.isNotEmpty()) {
                                 answer.append(delta)
+                                history.lastOrNull()?.takeIf { it.optString("role") == "assistant" }
+                                    ?.put("content", answer.toString())
+                                // Checkpoint long answers periodically instead of waiting for stream completion.
+                                if (answer.length - lastPersistedLength >= 512) {
+                                    saveConversation()
+                                    lastPersistedLength = answer.length
+                                }
                                 val visible = repairMojibake(answer.toString())
                                 runOnUiThread {
                                     if (!isFinishing && !isDestroyed) {
@@ -213,7 +222,8 @@ class ChatActivity : Activity() {
                 connection.disconnect()
                 if (answer.isEmpty()) throw IllegalStateException("AI provider نے خالی جواب دیا۔")
                 val finalAnswer = repairMojibake(answer.toString())
-                history.add(JSONObject().put("role", "assistant").put("content", finalAnswer))
+                history.lastOrNull()?.takeIf { it.optString("role") == "assistant" }
+                    ?.put("content", finalAnswer)
                 // Persist before returning to the UI so closing the screen cannot lose a reply.
                 saveConversation()
                 runOnUiThread {
@@ -223,7 +233,11 @@ class ChatActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
-                // Keep the user's prompt in Sessions even if the provider request fails.
+                // Preserve any received partial answer; remove the empty placeholder on early failure.
+                val assistantRecord = history.lastOrNull()?.takeIf { it.optString("role") == "assistant" }
+                if (answer.isNotEmpty()) assistantRecord?.put("content", answer.toString())
+                else if (assistantRecord?.optString("content") == "…") history.removeAt(history.lastIndex)
+                // Keep the user's prompt and any streamed text in Sessions if the provider fails.
                 saveConversation()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
