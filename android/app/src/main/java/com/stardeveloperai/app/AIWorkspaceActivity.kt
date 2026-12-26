@@ -117,7 +117,7 @@ class AIWorkspaceActivity : Activity() {
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 13f
-            singleLine = true
+            isSingleLine = true
             background = null
             setPadding(dp(9), dp(13), dp(5), dp(13))
         }
