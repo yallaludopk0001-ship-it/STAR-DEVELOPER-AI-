@@ -29,13 +29,19 @@ def apply_language_instruction(messages):
         (message["content"] for message in reversed(messages) if message["role"] == "user"),
         "",
     )
-    if any("\u0600" <= char <= "\u06FF" or "\u0750" <= char <= "\u077F" for char in latest_user_text):
+    if any("\\u0600" <= char <= "\\u06FF" or "\\u0750" <= char <= "\\u077F" for char in latest_user_text):
         urdu_instruction = (
             "زبان کی ہدایت: صارف نے اردو میں سوال کیا ہے، اس لیے مکمل، رواں اور قدرتی اردو میں جواب دیں۔ "
             "اردو الفاظ درست املا اور مکمل حروف کے ساتھ لکھیں؛ الفاظ کو توڑیں، حذف کریں یا رومن اردو میں تبدیل نہ کریں۔ "
             "غیر ضروری انگریزی جملوں سے گریز کریں، البتہ پروگرامنگ کی اصطلاحات، کوڈ اور API نام اصل انگریزی میں رکھیں۔ "
             "جواب واضح عنوانات اور مکمل جملوں میں دیں۔ اگر کسی بات کا یقین نہ ہو تو صاف بتائیں، اندازہ لگا کر متن خراب نہ کریں۔"
         )
+        if len(messages) >= 100:
+            oldest_context_index = next(
+                (index for index, message in enumerate(messages) if message["role"] != "system"),
+                len(messages) - 1,
+            )
+            messages.pop(oldest_context_index)
         messages.insert(0, {"role": "system", "content": urdu_instruction})
     return messages
 
