@@ -44,6 +44,8 @@ class CodeEditorActivity : Activity() {
     private var restoringHistory = false
     private var applyingAutoIndent = false
     private var currentDocumentUri: Uri? = null
+    private var foldedSource: String? = null
+    private var foldedDisplay: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,6 +153,8 @@ class CodeEditorActivity : Activity() {
         structureTools.addView(secondaryAction("Outline") { showOutline() },
             LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(5) })
         structureTools.addView(secondaryAction("Match Bracket") { matchBracket() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(5) })
+        structureTools.addView(secondaryAction("Fold / Unfold") { toggleCodeFold() },
             LinearLayout.LayoutParams(0, dp(36), 1f))
         root.addView(structureTools, params(bottom = 7))
 
@@ -255,6 +259,7 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun openFile() {
+        unfoldCodeBlock()
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -365,6 +370,7 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun newDocument() {
+        unfoldCodeBlock()
         if (code.text.isBlank()) {
             code.setText("")
             status.text = "New document • READY"
@@ -385,6 +391,7 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun showFindDialog() {
+        unfoldCodeBlock()
         val query = EditText(this).apply {
             hint = "Search in current file"
             setSingleLine(true)
@@ -419,6 +426,7 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun showReplaceDialog() {
+        unfoldCodeBlock()
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -473,6 +481,7 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun showGoToLineDialog() {
+        unfoldCodeBlock()
         val lineInput = EditText(this).apply {
             hint = "Line number"
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -500,7 +509,63 @@ class CodeEditorActivity : Activity() {
             .show()
     }
 
+    private fun sourceForOperations(): String = foldedSource ?: code.text.toString()
+
+    private fun toggleCodeFold() {
+        if (foldedSource != null) {
+            unfoldCodeBlock()
+            return
+        }
+        val source = code.text.toString()
+        if (source.isBlank()) {
+            Toast.makeText(this, "Fold کرنے کے لیے کوڈ موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val cursor = code.selectionStart.coerceAtLeast(0)
+        val candidate = listOf(cursor, cursor - 1).firstOrNull { it in source.indices && source[it] == '{' }
+        if (candidate == null) {
+            Toast.makeText(this, "Cursor کو کسی { کے اندر یا ساتھ رکھیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val closing = findBracketPairs(source)[candidate]
+        if (closing == null || closing <= candidate + 1) {
+            Toast.makeText(this, "اس block کا closing } نہیں ملا یا block خالی ہے۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val body = source.substring(candidate + 1, closing)
+        val hiddenLines = body.count { it == '\n' }.coerceAtLeast(1)
+        val placeholder = "\n    … $hiddenLines lines folded …\n"
+        val display = source.substring(0, candidate + 1) + placeholder + source.substring(closing)
+        foldedSource = source
+        foldedDisplay = display
+        restoringHistory = true
+        code.setText(display)
+        code.isEnabled = false
+        code.alpha = 0.92f
+        lineNumbers.isEnabled = false
+        lastSnapshot = source
+        restoringHistory = false
+        status.text = "Block folded • Save keeps the complete original source"
+        Toast.makeText(this, "Block folded • Unfold before editing", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun unfoldCodeBlock() {
+        val original = foldedSource ?: return
+        restoringHistory = true
+        code.setText(original)
+        code.isEnabled = true
+        code.alpha = 1f
+        lineNumbers.isEnabled = true
+        foldedSource = null
+        foldedDisplay = null
+        lastSnapshot = original
+        code.setSelection(original.length.coerceAtLeast(0))
+        restoringHistory = false
+        updateLineNumbers(code.text)
+        status.text = "Block expanded • Editing enabled"
+    }
     private fun showOutline() {
+        unfoldCodeBlock()
         val source = code.text.toString()
         val entries = mutableListOf<Pair<String, Int>>()
         var offset = 0
@@ -531,6 +596,7 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun matchBracket() {
+        unfoldCodeBlock()
         val source = code.text.toString()
         val cursor = code.selectionStart.coerceAtLeast(0)
         val candidates = listOf(cursor, cursor - 1).filter { it in source.indices }
@@ -599,7 +665,7 @@ class CodeEditorActivity : Activity() {
         return pairs
     }
     private fun copyCode() {
-        val source = code.text.toString()
+        val source = sourceForOperations()
         if (source.isBlank()) {
             Toast.makeText(this, "کاپی کرنے کے لیے کوڈ موجود نہیں۔", Toast.LENGTH_SHORT).show()
             return
@@ -619,7 +685,7 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun fixCode() {
-        val source = code.text.toString()
+        val source = sourceForOperations()
         if (source.isBlank()) {
             Toast.makeText(this, "پہلے editor میں کوڈ لکھیں۔", Toast.LENGTH_SHORT).show()
             return
@@ -676,7 +742,7 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun writeToUri(uri: Uri, successMessage: String) {
-        val source = code.text.toString()
+        val source = sourceForOperations()
         try {
             contentResolver.openOutputStream(uri, "wt")?.use {
                 it.write(source.toByteArray(StandardCharsets.UTF_8))
@@ -689,7 +755,7 @@ class CodeEditorActivity : Activity() {
     }
 
     private fun saveCode() {
-        val source = code.text.toString()
+        val source = sourceForOperations()
         if (source.isBlank()) {
             Toast.makeText(this, "کوڈ خالی ہے۔", Toast.LENGTH_SHORT).show()
             return
