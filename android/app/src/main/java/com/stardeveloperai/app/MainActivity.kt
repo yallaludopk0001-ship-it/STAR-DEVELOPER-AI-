@@ -1215,9 +1215,7 @@ class MainActivity : Activity() {
                         throw IllegalArgumentException("Project کا سائز مقررہ حد سے زیادہ ہے۔")
                     }
                     val target = File(candidate, relative)
-                    val rootPath = rootCanonical.canonicalPath
-                    val targetPath = target.canonicalPath
-                    if (targetPath != rootPath && !targetPath.startsWith(rootPath + File.separator)) {
+                    if (!ProjectPathGuard.isSafeChild(rootCanonical, target)) {
                         throw SecurityException("غیر محفوظ file path مسترد کردیا گیا۔")
                     }
                     target.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("فولڈر نہیں بن سکا: $relative") }
