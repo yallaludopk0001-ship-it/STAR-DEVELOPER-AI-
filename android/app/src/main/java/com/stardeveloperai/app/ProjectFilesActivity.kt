@@ -14,6 +14,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.text.Editable
+import android.text.TextWatcher
 import java.io.File
 import java.nio.charset.StandardCharsets
 
@@ -27,6 +29,9 @@ class ProjectFilesActivity : Activity() {
     private lateinit var rootDir: File
     private val selectedItems = linkedSetOf<File>()
     private lateinit var selectionAction: Button
+    private lateinit var searchInput: EditText
+    private lateinit var sortAction: Button
+    private var sortMode = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,6 +58,36 @@ class ProjectFilesActivity : Activity() {
             background = rounded(Color.rgb(17, 23, 42), 12)
         }
         root.addView(location)
+        val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        searchInput = EditText(this).apply {
+            hint = "Search files and folders..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            textSize = 13f
+            singleLine = true
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(panel, 11)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refresh() }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+        }
+        searchRow.addView(searchInput, LinearLayout.LayoutParams(0, dp(44), 1f))
+        sortAction = Button(this).apply {
+            text = "Sort: Name"
+            isAllCaps = false
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(55, 62, 91), 10)
+            setOnClickListener {
+                sortMode = (sortMode + 1) % 3
+                text = when (sortMode) { 0 -> "Sort: Name"; 1 -> "Sort: Newest"; else -> "Sort: Size" }
+                refresh()
+            }
+        }
+        searchRow.addView(sortAction, LinearLayout.LayoutParams(dp(112), dp(44)).apply { leftMargin = dp(7) })
+        root.addView(searchRow, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8); bottomMargin = dp(5) })
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(action("New File") { createItem(false) }, LinearLayout.LayoutParams(0, dp(44), 1f))
@@ -60,7 +95,8 @@ class ProjectFilesActivity : Activity() {
         root.addView(actions)
         selectionAction = action("Manage selected (0)") { showSelectionActions() }
         selectionAction.isEnabled = false
-        root.addView(selectionAction, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })        root.addView(action("Open Terminal Here") {
+        root.addView(selectionAction, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+        root.addView(action("Open Terminal Here") {
             val relative = currentDir.relativeTo(rootDir).path
             startActivity(Intent(this, ProjectTerminalActivity::class.java).putExtra("project_relative_dir", relative))
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
@@ -102,11 +138,17 @@ class ProjectFilesActivity : Activity() {
         listing.removeAllViews()
         selectedItems.removeAll { !it.exists() || it.parentFile?.canonicalFile != currentDir.canonicalFile }
         updateSelectionAction()
-        val entries = currentDir.listFiles()?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
-            ?: emptyList()
+        val query = if (::searchInput.isInitialized) searchInput.text.toString().trim() else ""
+        val allEntries = currentDir.listFiles()?.toList() ?: emptyList()
+        val filtered = allEntries.filter { it.name.contains(query, ignoreCase = true) }
+        val entries = when (sortMode) {
+            1 -> filtered.sortedWith(compareBy<File>({ !it.isDirectory }, { -it.lastModified() }))
+            2 -> filtered.sortedWith(compareBy<File>({ !it.isDirectory }, { -it.length() }, { it.name.lowercase() }))
+            else -> filtered.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
+        }
         if (entries.isEmpty()) {
             listing.addView(TextView(this).apply {
-                text = "یہ فولڈر خالی ہے۔ New File یا New Folder دبائیں۔"
+                text = if (query.isBlank()) "یہ فولڈر خالی ہے۔ New File یا New Folder دبائیں۔" else "کوئی matching فائل یا فولڈر نہیں ملا۔"
                 setTextColor(Color.LTGRAY)
                 textSize = 13f
                 setPadding(dp(12), dp(18), dp(12), dp(18))
@@ -145,7 +187,8 @@ class ProjectFilesActivity : Activity() {
                 background = rounded(Color.rgb(55, 62, 91), 9)
                 setOnClickListener { showItemActions(file) }
             }
-            row.addView(more)            if (file.isFile) {
+            row.addView(more)
+            if (file.isFile) {
                 val edit = Button(this).apply {
                     text = "Edit"
                     textSize = 10f
