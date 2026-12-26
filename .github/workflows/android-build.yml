@@ -70,14 +70,46 @@ jobs:
         working-directory: android
         run: gradle --no-daemon assembleDebug --stacktrace
 
-      - name: Verify APK and signing certificate
+      - name: Verify APK package, archive, alignment and signature
+        shell: bash
         run: |
+          set -euo pipefail
           APK=android/app/build/outputs/apk/debug/app-debug.apk
+          BUILD_TOOLS="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}/build-tools/35.0.0"
           test -s "$APK"
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
-          APKSIGNER="$(find "$SDK_ROOT/build-tools/35.0.0" -type f -name apksigner | head -n 1)"
-          test -n "$APKSIGNER"
+
+          APK_BYTES="$(stat -c '%s' "$APK")"
+          if [ "$APK_BYTES" -lt 100000 ] || [ "$APK_BYTES" -gt 100000000 ]; then
+            echo "::error::APK size is outside the expected safety range: $APK_BYTES bytes"
+            exit 1
+          fi
+
+          unzip -t "$APK"
+          AAPT="$BUILD_TOOLS/aapt"
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          test -x "$AAPT"
+          test -x "$ZIPALIGN"
+          test -x "$APKSIGNER"
+
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='com.stardeveloperai.app'"
+          echo "$BADGING" | grep -F "sdkVersion:'23'"
+          echo "$BADGING" | grep -F "targetSdkVersion:'35'"
+
+          "$ZIPALIGN" -c -P 16 -v 4 "$APK"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
+          sha256sum "$APK" | tee android/app/build/outputs/apk/debug/app-debug.apk.sha256
+
+      - name: Upload verified APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: STAR-DEVELOPER-AI-DEBUG-APK
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
