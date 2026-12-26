@@ -36,10 +36,10 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private val bg = Color.rgb(9, 14, 28)
-    private val panel = Color.rgb(19, 28, 48)
-    private val accent = Color.rgb(83, 129, 255)
-    private val muted = Color.rgb(153, 166, 190)
+    private val bg = Color.rgb(7, 9, 22)
+    private val panel = Color.rgb(20, 23, 47)
+    private val accent = Color.rgb(126, 55, 255)
+    private val muted = Color.rgb(164, 172, 204)
     private lateinit var messages: LinearLayout
     private lateinit var prompt: EditText
     private lateinit var scroll: ScrollView
@@ -81,70 +81,78 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(16), dp(9), dp(16), dp(8))
+            setPadding(dp(14), dp(8), dp(14), dp(7))
         }
-        root.addView(header())
-        root.addView(welcomeCard(), margin(top = 11, bottom = 12))
 
-        val workspaceLabel = LinearLayout(this).apply {
+        root.addView(header(), margin(bottom = 9))
+        root.addView(welcomeCard(), margin(bottom = 10))
+
+        val workspaceHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        workspaceLabel.addView(sectionLabel("WORKSPACE"), LinearLayout.LayoutParams(0, -2, 1f))
-        workspaceLabel.addView(TextView(this).apply {
-            text = "4 QUICK STARTS"
+        workspaceHeading.addView(sectionLabel("YOUR WORKSPACE"), LinearLayout.LayoutParams(0, -2, 1f))
+        workspaceHeading.addView(TextView(this).apply {
+            text = "EXPLORE TOOLS  ›"
             textSize = 9f
             letterSpacing = 0.7f
-            setTextColor(muted)
+            setTextColor(Color.rgb(165, 133, 255))
         })
-        root.addView(workspaceLabel, margin(bottom = 7))
+        root.addView(workspaceHeading, margin(bottom = 7))
 
-        val firstRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        firstRow.addView(workspaceTile("✦", "Generate code", "نیا پروجیکٹ یا کوڈ", Color.rgb(36, 57, 105)) {
+        val quickActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, dp(2), 0)
+        }
+        quickActions.addView(workspaceTile("✦", "Generate code", "نیا کوڈ بنائیں", Color.rgb(83, 55, 190)) {
             prompt.setText("میرے لیے ایک نیا کوڈ پروجیکٹ بنائیں")
             prompt.setSelection(prompt.text.length)
             prompt.requestFocus()
-        }, LinearLayout.LayoutParams(0, dp(68), 1f))
-        firstRow.addView(workspaceTile("⌘", "Fix a bug", "کوڈ کی خرابی درست کریں", Color.rgb(34, 66, 75)) {
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("⌘", "Fix a bug", "خرابی درست کریں", Color.rgb(23, 111, 117)) {
             showBugFixer()
-        }, LinearLayout.LayoutParams(0, dp(68), 1f).apply { leftMargin = dp(9) })
-        root.addView(firstRow, margin(bottom = 8))
-
-        val secondRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        secondRow.addView(workspaceTile("▣", "Project builder", "فائلوں سمیت پروجیکٹ", Color.rgb(66, 51, 91)) {
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("▣", "Project builder", "مکمل پروجیکٹ", Color.rgb(112, 54, 174)) {
             showProjectBuilder()
-        }, LinearLayout.LayoutParams(0, dp(68), 1f))
-        secondRow.addView(workspaceTile("◈", "AI agents", "ملٹی ایجنٹ ورک فلو", Color.rgb(72, 57, 43)) {
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("◈", "AI agents", "ذہین ایجنٹس", Color.rgb(145, 91, 35)) {
             showAgents()
-        }, LinearLayout.LayoutParams(0, dp(68), 1f).apply { leftMargin = dp(9) })
-        root.addView(secondRow, margin(bottom = 12))
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+
+        val quickScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(quickActions)
+        }
+        root.addView(quickScroll, margin(bottom = 10))
 
         val chatHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(7))
         }
         chatHeading.addView(TextView(this).apply {
-            text = "AI Assistant"
+            text = "AI Workspace"
             textSize = 17f
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         chatHeading.addView(TextView(this).apply {
-            text = "●  READY TO CHAT"
+            text = "●  ONLINE"
             textSize = 9f
-            letterSpacing = 0.35f
-            setTextColor(Color.rgb(89, 220, 156))
-            background = rounded(Color.rgb(20, 55, 53), 30)
-            setPadding(dp(9), dp(6), dp(9), dp(6))
+            letterSpacing = 0.45f
+            setTextColor(Color.rgb(79, 230, 165))
+            background = rounded(Color.rgb(17, 57, 54), 30)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
         })
-        root.addView(chatHeading, margin(bottom = 7))
+        root.addView(chatHeading)
 
         scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
             isVerticalScrollBarEnabled = false
-            background = rounded(Color.rgb(12, 19, 34), 18)
-            setPadding(dp(9), dp(8), dp(9), dp(8))
+            background = rounded(Color.rgb(11, 16, 31), 19)
+            setPadding(dp(10), dp(9), dp(10), dp(9))
         }
         messages = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -152,6 +160,7 @@ class MainActivity : Activity() {
         }
         scroll.addView(messages)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
         val greeting = "السلام علیکم! میں STAR DEVELOPER AI ہوں۔ آپ کس قسم کا سافٹ ویئر یا کوڈ بنانا چاہتے ہیں؟"
         addMessage("assistant", greeting)
         latestAssistantResponse = greeting
@@ -161,7 +170,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(9), dp(6), dp(6), dp(6))
-            background = rounded(panel, 18)
+            background = rounded(Color.rgb(20, 24, 48), 19)
         }
         prompt = EditText(this).apply {
             hint = "اپنا سوال یا کوڈ لکھیں..."
@@ -177,24 +186,25 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
         }
         composer.addView(prompt, LinearLayout.LayoutParams(0, -2, 1f))
-        val voice = compactComposerButton("🎙", Color.rgb(48, 64, 96)) { startVoiceInput() }
-        composer.addView(voice, LinearLayout.LayoutParams(dp(42), dp(44)).apply { rightMargin = dp(5) })
-        val speak = compactComposerButton("🔊", Color.rgb(48, 64, 96)) { speakLatestAnswer() }
-        composer.addView(speak, LinearLayout.LayoutParams(dp(42), dp(44)).apply { rightMargin = dp(5) })
+        val voice = compactComposerButton("🎙", Color.rgb(42, 48, 78)) { startVoiceInput() }
+        composer.addView(voice, LinearLayout.LayoutParams(dp(40), dp(43)).apply { rightMargin = dp(5) })
+        val speak = compactComposerButton("🔊", Color.rgb(42, 48, 78)) { speakLatestAnswer() }
+        composer.addView(speak, LinearLayout.LayoutParams(dp(40), dp(43)).apply { rightMargin = dp(5) })
         val send = compactComposerButton("➤", accent) { sendMessage() }
-        composer.addView(send, LinearLayout.LayoutParams(dp(46), dp(44)))
+        composer.addView(send, LinearLayout.LayoutParams(dp(46), dp(43)))
         root.addView(composer, margin(top = 9, bottom = 7))
 
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = rounded(Color.rgb(14, 22, 39), 15)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = rounded(Color.rgb(15, 19, 39), 17)
+            setPadding(dp(3), dp(4), dp(3), dp(4))
         }
-        bottomBar.addView(bottomNavButton("☷", "Sessions") { showChatHistory() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bottomBar.addView(bottomNavButton("▦", "Pages") { startActivity(Intent(this, AIWorkspaceActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bottomBar.addView(bottomNavButton("▤", "Files") { startActivity(Intent(this, ProjectFilesActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bottomBar.addView(bottomNavButton("⚙", "Settings") { showBackendSettings() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bottomBar.addView(bottomNavButton("⌂", "Home") { startNewChat() }, LinearLayout.LayoutParams(0, dp(47), 1f))
+        bottomBar.addView(bottomNavButton("▤", "Sessions") { showChatHistory() }, LinearLayout.LayoutParams(0, dp(47), 1f))
+        bottomBar.addView(bottomNavButton("▦", "Pages") { startActivity(Intent(this, AIWorkspaceActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(47), 1f))
+        bottomBar.addView(bottomNavButton("▣", "Files") { startActivity(Intent(this, ProjectFilesActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(47), 1f))
+        bottomBar.addView(bottomNavButton("⚙", "Settings") { showBackendSettings() }, LinearLayout.LayoutParams(0, dp(47), 1f))
         root.addView(bottomBar)
 
         setContentView(root)
@@ -334,22 +344,28 @@ class MainActivity : Activity() {
                 setOnClickListener { action() }
             }
         row.addView(actionButton("☰", "Open tools and navigation") { showMoreTools() },
-            LinearLayout.LayoutParams(dp(44), dp(44)))
+            LinearLayout.LayoutParams(dp(42), dp(42)))
+        row.addView(TextView(this).apply {
+            text = "✦"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(174, 113, 255))
+        }, LinearLayout.LayoutParams(dp(35), dp(42)))
         val title = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(11), 0, 0, 0)
         }
         title.addView(TextView(this).apply {
-            text = "New Chat"
-            textSize = 18f
+            text = "STAR DEVELOPER AI"
+            textSize = 16f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
         })
         title.addView(TextView(this).apply {
-            text = "STAR DEVELOPER AI"
-            textSize = 10f
-            letterSpacing = 0.7f
+            text = "BUILD  •  CODE  •  INNOVATE"
+            textSize = 9f
+            letterSpacing = 0.8f
             setTextColor(muted)
         })
         row.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
@@ -379,8 +395,11 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(13), dp(15), dp(12))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(31, 54, 103), Color.rgb(24, 35, 66))
-            ).apply { cornerRadius = dp(18).toFloat() }
+                intArrayOf(Color.rgb(48, 25, 105), Color.rgb(17, 34, 78), Color.rgb(13, 20, 43))
+            ).apply {
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(87, 62, 166))
+            }
         }
         card.addView(TextView(this).apply {
             text = "Your ideas. Built with AI."
