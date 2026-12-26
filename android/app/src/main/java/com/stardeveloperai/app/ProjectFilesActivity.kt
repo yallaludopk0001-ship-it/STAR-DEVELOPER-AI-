@@ -342,6 +342,7 @@ class ProjectFilesActivity : Activity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     private fun openEntry(file: File) {
+        if (!isSafeChild(file)) { toast("Unsafe project path."); return }
         if (file.isDirectory) {
             currentDir = file
             refresh()
