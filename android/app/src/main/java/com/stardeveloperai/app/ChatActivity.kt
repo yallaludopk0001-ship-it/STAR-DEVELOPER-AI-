@@ -3,9 +3,16 @@ package com.stardeveloperai.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.BackgroundColorSpan
+import android.text.style.StyleSpan
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Looper
@@ -195,7 +202,7 @@ class ChatActivity : Activity() {
                                 val visible = repairMojibake(answer.toString())
                                 runOnUiThread {
                                     if (!isFinishing && !isDestroyed) {
-                                        answerBubble.text = visible
+                                        renderMessage(answerBubble, visible)
                                         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
                                     }
                                 }
@@ -211,7 +218,7 @@ class ChatActivity : Activity() {
                 saveConversation()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        answerBubble.text = finalAnswer
+                        renderMessage(answerBubble, finalAnswer)
                         finishSending()
                     }
                 }
@@ -220,7 +227,7 @@ class ChatActivity : Activity() {
                 saveConversation()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        answerBubble.text = "جواب حاصل نہیں ہو سکا: ${error.message}\nBackend URL اور سرور چیک کریں۔"
+                        renderMessage(answerBubble, "جواب حاصل نہیں ہو سکا: ${error.message}\nBackend URL اور سرور چیک کریں۔")
                         finishSending()
                     }
                 }
@@ -249,23 +256,87 @@ class ChatActivity : Activity() {
             setPadding(dp(4), 0, dp(4), dp(4))
         })
         val bubble = TextView(this).apply {
-            this.text = text
             textSize = 15f
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setLineSpacing(dp(3).toFloat(), 1.05f)
             setTextColor(if (isUser) Color.WHITE else Color.rgb(225, 231, 247))
             setTextIsSelectable(true)
-            if (text.trimStart().startsWith("```") || text.contains("\n```")) typeface = Typeface.MONOSPACE
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = rounded(if (isUser) Color.rgb(48, 83, 164) else panel, 16)
         }
         line.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
             if (isUser) leftMargin = dp(34) else rightMargin = dp(20)
         })
+        if (!isUser) {
+            val copy = TextView(this).apply {
+                text = "Copy"
+                textSize = 11f
+                setTextColor(Color.rgb(174, 151, 255))
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { copyMessage(bubble) }
+            }
+            bubble.tag = copy
+            line.addView(copy, LinearLayout.LayoutParams(-2, -2).apply {
+                gravity = Gravity.START
+                leftMargin = dp(4)
+            })
+        }
+        renderMessage(bubble, text)
         transcript.addView(line, LinearLayout.LayoutParams(-1, -2))
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         return bubble
+    }
+
+    /**
+     * Render fenced code with a distinct surface and lightweight language-aware token coloring.
+     * This deliberately avoids network-loaded syntax highlighters in the chat screen.
+     */
+    private fun renderMessage(view: TextView, raw: String) {
+        val codePattern = Regex("(?s)```([\\w+#.-]*)\\s*\\n(.*?)```")
+        val output = android.text.SpannableStringBuilder()
+        var cursor = 0
+        for (match in codePattern.findAll(raw)) {
+            output.append(raw.substring(cursor, match.range.first))
+            val code = match.groupValues[2].trimEnd()
+            val start = output.length
+            output.append(code)
+            val end = output.length
+            if (end > start) {
+                output.setSpan(android.text.style.TypefaceSpan("monospace"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                output.setSpan(BackgroundColorSpan(Color.rgb(8, 12, 25)), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                output.setSpan(ForegroundColorSpan(Color.rgb(202, 215, 245)), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val keywords = Regex("\\b(fun|class|object|val|var|if|else|when|for|while|return|import|from|def|async|await|const|let|function|public|private|static|void|int|string|true|false|null|None)\\b")
+                for (token in keywords.findAll(code)) {
+                    output.setSpan(ForegroundColorSpan(Color.rgb(190, 145, 255)),
+                        start + token.range.first, start + token.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    output.setSpan(StyleSpan(Typeface.BOLD),
+                        start + token.range.first, start + token.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            cursor = match.range.last + 1
+        }
+        output.append(raw.substring(cursor))
+        view.text = output
+        val copy = view.tag as? TextView
+        val firstCode = codePattern.find(raw)?.groupValues?.get(2)?.trim()
+        if (copy != null) {
+            copy.text = if (firstCode.isNullOrBlank()) "Copy response" else "Copy code"
+            copy.setOnClickListener {
+                val payload = firstCode ?: raw
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("STAR DEVELOPER AI", payload))
+                Toast.makeText(this, if (firstCode == null) "جواب کاپی ہو گیا" else "کوڈ کاپی ہو گیا", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun copyMessage(view: TextView) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("STAR DEVELOPER AI", view.text))
+        Toast.makeText(this, "جواب کاپی ہو گیا", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveConversation() {
