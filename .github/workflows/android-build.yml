@@ -1,8 +1,13 @@
 name: Android CI/CD Build
 
 on:
-  # APK creation is intentionally manual until the app implementation is complete.
   workflow_dispatch:
+  push:
+    branches:
+      - fix/ai-engine-provider-routing
+    paths:
+      - "android/**"
+      - ".github/workflows/android-build.yml"
 
 permissions:
   contents: read
