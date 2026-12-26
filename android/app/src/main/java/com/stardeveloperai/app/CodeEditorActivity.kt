@@ -37,6 +37,10 @@ class CodeEditorActivity : Activity() {
     private lateinit var code: EditText
     private lateinit var status: TextView
     private lateinit var lineNumbers: TextView
+    private val undoHistory = mutableListOf<String>()
+    private val redoHistory = mutableListOf<String>()
+    private var lastSnapshot = ""
+    private var restoringHistory = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,7 +116,17 @@ class CodeEditorActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(5) })
         editorTools.addView(secondaryAction("Select all") { code.selectAll() },
             LinearLayout.LayoutParams(0, dp(40), 1f))
-        root.addView(editorTools, params(top = 8, bottom = 7))
+        root.addView(editorTools, params(top = 8, bottom = 5))
+
+        val historyTools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        historyTools.addView(secondaryAction("↶  Undo") { undo() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(6) })
+        historyTools.addView(secondaryAction("Redo  ↷") { redo() },
+            LinearLayout.LayoutParams(0, dp(36), 1f))
+        root.addView(historyTools, params(bottom = 7))
 
         status = TextView(this).apply {
             text = "●  READY  •  Save locally or ask AI to review your code"
@@ -140,6 +154,13 @@ class CodeEditorActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(editable: Editable?) {
                 editable?.let {
+                    val current = it.toString()
+                    if (!restoringHistory && current != lastSnapshot) {
+                        undoHistory.add(lastSnapshot)
+                        if (undoHistory.size > 100) undoHistory.removeAt(0)
+                        redoHistory.clear()
+                        lastSnapshot = current
+                    }
                     updateLineNumbers(it)
                     applySyntaxHighlighting(it)
                 }
@@ -149,6 +170,42 @@ class CodeEditorActivity : Activity() {
     }
 
     private class SyntaxColorSpan(color: Int) : ForegroundColorSpan(color)
+
+    private fun restoreEditorText(value: String) {
+        restoringHistory = true
+        code.setText(value)
+        code.setSelection(code.text.length)
+        lastSnapshot = value
+        restoringHistory = false
+    }
+
+    private fun undo() {
+        if (undoHistory.isEmpty()) {
+            Toast.makeText(this, "Undo کے لیے تبدیلی موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        redoHistory.add(lastSnapshot)
+        val previous = undoHistory.removeAt(undoHistory.lastIndex)
+        restoreEditorText(previous)
+        status.text = "Undo • Changes restored"
+    }
+
+    private fun redo() {
+        if (redoHistory.isEmpty()) {
+            Toast.makeText(this, "Redo کے لیے تبدیلی موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        undoHistory.add(lastSnapshot)
+        val next = redoHistory.removeAt(redoHistory.lastIndex)
+        restoreEditorText(next)
+        status.text = "Redo • Changes restored"
+    }
+
+    private fun resetHistory(value: String) {
+        undoHistory.clear()
+        redoHistory.clear()
+        lastSnapshot = value
+    }
 
     private fun updateLineNumbers(editable: Editable) {
         val count = editable.count { it == '\n' } + 1
@@ -182,6 +239,7 @@ class CodeEditorActivity : Activity() {
                 if (cursor.moveToFirst()) cursor.getString(0) else "opened-file.txt"
             } ?: "opened-file.txt"
             code.setText(content)
+            resetHistory(content)
             filename.setText(displayName)
             status.text = "Opened: $displayName"
             code.setSelection(0)
@@ -262,6 +320,7 @@ class CodeEditorActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear editor") { _, _ ->
                 code.setText("")
+                resetHistory("")
                 filename.setText("Main.kt")
                 status.text = "New document • READY"
             }
