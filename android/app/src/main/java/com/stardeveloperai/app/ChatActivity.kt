@@ -312,6 +312,10 @@ class ChatActivity : Activity() {
     }
 
     private fun showSessions() {
+        if (waitingForReply) {
+            Toast.makeText(this, "پہلے موجودہ جواب مکمل ہونے دیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
         executor.execute {
             try {
                 val conn = (URL(backendUrl() + "/api/v1/conversations").openConnection() as HttpURLConnection)
