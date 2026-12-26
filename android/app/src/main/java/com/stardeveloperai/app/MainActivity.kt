@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.Build
 import android.os.StatFs
 import android.provider.MediaStore
 import android.speech.RecognizerIntent
@@ -1362,17 +1363,28 @@ class MainActivity : Activity() {
                 if (conn.responseCode !in 200..299) throw IllegalStateException("ZIP export HTTP ${conn.responseCode}")
                 val bytes = conn.inputStream.use { it.readBytes() }
                 conn.disconnect()
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, "star-project.zip")
-                    put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                val savedLocation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, "star-project.zip")
+                        put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Could not create download file")
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("Could not save ZIP")
+                    "Downloads/star-project.zip"
+                } else {
+                    val downloadDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                        ?: File(filesDir, "Downloads")
+                    if (!downloadDir.exists() && !downloadDir.mkdirs()) {
+                        throw IllegalStateException("Could not create app download folder")
+                    }
+                    File(downloadDir, "star-project.zip").writeBytes(bytes)
+                    "Android/data/com.stardeveloperai.app/files/Download/star-project.zip"
                 }
-                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IllegalStateException("Could not create download file")
-                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    ?: throw IllegalStateException("Could not save ZIP")
                 runOnUiThread {
-                    Toast.makeText(this, "ZIP محفوظ: Downloads/star-project.zip", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "ZIP محفوظ: $savedLocation", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Export failed: ${e.message}", Toast.LENGTH_LONG).show() }
