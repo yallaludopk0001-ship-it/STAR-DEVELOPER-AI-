@@ -55,3 +55,14 @@ def test_urdu_instruction_preserves_request_message_limit():
     assert result[0]["role"] == "system"
     assert "اردو" in result[0]["content"]
     assert result[-1]["content"] == "براہ کرم میری مدد کریں"
+
+    full_messages = [
+        {"role": "user", "content": "message " + str(index)}
+        for index in range(100)
+    ]
+    full_messages[-1]["content"] = "براہ کرم آخری پیغام برقرار رکھیں"
+    full_result = apply_language_instruction(full_messages)
+
+    assert len(full_result) == 100
+    assert full_result[0]["role"] == "system"
+    assert full_result[-1]["content"] == "براہ کرم آخری پیغام برقرار رکھیں"
