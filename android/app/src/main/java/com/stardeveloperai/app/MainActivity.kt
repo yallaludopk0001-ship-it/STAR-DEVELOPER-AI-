@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var prompt: EditText
     private lateinit var scroll: ScrollView
     private val networkExecutor = Executors.newSingleThreadExecutor()
+    private val projectExecutor = Executors.newSingleThreadExecutor()
     private val backendPrefs by lazy { getSharedPreferences("star_backend_settings", Context.MODE_PRIVATE) }
     private fun backendBaseUrl(): String =
         backendPrefs.getString("base_url", BuildConfig.BACKEND_BASE_URL)?.trim()?.trimEnd('/')
@@ -505,22 +506,6 @@ class MainActivity : Activity() {
     }
 
     private fun projectOverviewCard(): View {
-        val projectsRoot = File(filesDir, "STARProjects")
-        val projects = projectsRoot.listFiles()?.filter { it.isDirectory }
-            ?.sortedByDescending { it.lastModified() } ?: emptyList()
-        var fileCount = 0
-        var folderCount = 0
-        var totalBytes = 0L
-        try {
-            if (projectsRoot.exists()) {
-                projectsRoot.walkTopDown().forEach { entry ->
-                    if (entry.isDirectory) folderCount++ else {
-                        fileCount++
-                        totalBytes += entry.length()
-                    }
-                }
-            }
-        } catch (_: Exception) { }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(11), dp(9), dp(11), dp(9))
@@ -546,38 +531,66 @@ class MainActivity : Activity() {
         })
         card.addView(heading)
         val summary = TextView(this).apply {
-            text = "${projects.size} projects  •  ${fileCount} files  •  ${folderCount} folders  •  ${formatBytes(totalBytes)}"
+            text = "پروجیکٹ ڈیٹا لوڈ ہو رہا ہے..."
             textSize = 11f
             setTextColor(Color.rgb(220, 229, 248))
             setPadding(0, dp(6), 0, dp(5))
         }
         card.addView(summary)
-        if (projects.isEmpty()) {
-            card.addView(TextView(this).apply {
-                text = "ابھی کوئی پروجیکٹ موجود نہیں — Project Builder سے پہلا پروجیکٹ بنائیں۔"
-                textSize = 10f
-                setTextColor(muted)
-            })
-        } else {
-            projects.take(3).forEach { project ->
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(4), 0, dp(4))
-                    isClickable = true
-                    setOnClickListener { startActivity(Intent(this@MainActivity, ProjectFilesActivity::class.java)) }
+        val recentContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(recentContainer)
+        projectExecutor.execute {
+            val projectsRoot = File(filesDir, "STARProjects")
+            val projects = projectsRoot.listFiles()?.filter { it.isDirectory }
+                ?.sortedByDescending { it.lastModified() } ?: emptyList()
+            var fileCount = 0
+            var folderCount = 0
+            var totalBytes = 0L
+            var scanned = 0
+            try {
+                if (projectsRoot.exists()) {
+                    projectsRoot.walkTopDown().maxDepth(8).forEach { entry ->
+                        if (scanned++ >= 5000) return@forEach
+                        if (entry.isDirectory) folderCount++ else {
+                            fileCount++
+                            totalBytes += entry.length()
+                        }
+                    }
                 }
-                row.addView(TextView(this).apply {
-                    text = "▣  " + project.name
-                    textSize = 11f
-                    setTextColor(Color.WHITE)
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(TextView(this).apply {
-                    text = java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(project.lastModified()))
-                    textSize = 9f
-                    setTextColor(muted)
-                })
-                card.addView(row)
+            } catch (_: Exception) { }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                summary.text = "${projects.size} projects  •  ${fileCount} files  •  ${folderCount} folders  •  ${formatBytes(totalBytes)}"
+                recentContainer.removeAllViews()
+                if (projects.isEmpty()) {
+                    recentContainer.addView(TextView(this).apply {
+                        text = "ابھی کوئی پروجیکٹ موجود نہیں — Project Builder سے پہلا پروجیکٹ بنائیں۔"
+                        textSize = 10f
+                        setTextColor(muted)
+                    })
+                } else {
+                    projects.take(3).forEach { project ->
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(0, dp(4), 0, dp(4))
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { startActivity(Intent(this@MainActivity, ProjectFilesActivity::class.java)) }
+                        }
+                        row.addView(TextView(this).apply {
+                            text = "▣  " + project.name
+                            textSize = 11f
+                            setTextColor(Color.WHITE)
+                        }, LinearLayout.LayoutParams(0, -2, 1f))
+                        row.addView(TextView(this).apply {
+                            text = java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(project.lastModified()))
+                            textSize = 9f
+                            setTextColor(muted)
+                        })
+                        recentContainer.addView(row)
+                    }
+                }
             }
         }
         return card
@@ -1375,6 +1388,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         networkExecutor.shutdown()
+        projectExecutor.shutdown()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
