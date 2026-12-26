@@ -672,12 +672,10 @@ class CodeEditorActivity : Activity() {
             if (line.contains("    ") && line.contains("\t")) findings.add(number to "Mixed indentation")
             if (index > 0 && line.isBlank() && lines[index - 1].isBlank()) findings.add(number to "Repeated blank line")
         }
-        val pairs = findBracketPairs(source)
-        source.forEachIndexed { index, ch ->
-            if (ch in "()[]{}" && index !in pairs) {
-                val line = source.substring(0, index).count { it == '\n' } + 1
-                findings.add(line to "Unmatched bracket '$ch'")
-            }
+        findUnmatchedBrackets(source).forEach { index ->
+            val ch = source[index]
+            val line = source.substring(0, index).count { it == '\n' } + 1
+            findings.add(line to "Unmatched bracket '$ch'")
         }
         val unique = findings.distinct()
         if (unique.isEmpty()) {
@@ -768,6 +766,41 @@ class CodeEditorActivity : Activity() {
         }
         return pairs
     }
+    private fun findUnmatchedBrackets(source: String): List<Int> {
+        val stack = mutableListOf<Pair<Char, Int>>()
+        val unmatched = mutableListOf<Int>()
+        var quote: Char? = null
+        var escaped = false
+        var lineComment = false
+        var blockComment = false
+        var index = 0
+        while (index < source.length) {
+            val ch = source[index]
+            val next = source.getOrNull(index + 1)
+            if (lineComment) { if (ch == '\n') lineComment = false; index++; continue }
+            if (blockComment) {
+                if (ch == '*' && next == '/') { blockComment = false; index += 2 } else index++
+                continue
+            }
+            if (quote != null) {
+                if (escaped) escaped = false else if (ch == '\\') escaped = true else if (ch == quote) quote = null
+                index++; continue
+            }
+            if ((ch == '/' && next == '/') || ch == '#') { lineComment = true; index += if (ch == '/' && next == '/') 2 else 1; continue }
+            if (ch == '/' && next == '*') { blockComment = true; index += 2; continue }
+            if (ch == '"' || ch == '\'' || ch == '\u0060') { quote = ch; index++; continue }
+            if (ch in "([{") stack.add(ch to index)
+            else if (ch in ")]}") {
+                val expected = when (ch) { ')' -> '('; ']' -> '['; else -> '{' }
+                if (stack.isNotEmpty() && stack.last().first == expected) stack.removeAt(stack.lastIndex)
+                else unmatched.add(index)
+            }
+            index++
+        }
+        unmatched.addAll(stack.map { it.second })
+        return unmatched.sorted()
+    }
+
     private fun copyCode() {
         val source = sourceForOperations()
         if (source.isBlank()) {
