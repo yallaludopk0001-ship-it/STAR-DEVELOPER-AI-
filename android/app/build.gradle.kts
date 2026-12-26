@@ -17,6 +17,10 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     defaultConfig {
                 buildConfigField("String", "BACKEND_BASE_URL", "\"" + (System.getenv("STAR_BACKEND_URL") ?: "http://127.0.0.1:8000") + "\"")
         applicationId = "com.stardeveloperai.app"
