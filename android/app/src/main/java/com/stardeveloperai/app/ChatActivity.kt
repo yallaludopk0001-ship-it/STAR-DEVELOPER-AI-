@@ -166,6 +166,7 @@ class ChatActivity : Activity() {
 
         executor.execute {
             val answer = StringBuilder()
+            var activeConnection: HttpURLConnection? = null
             try {
                 val connection = (URL(backendUrl() + "/api/v1/chat/stream").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
@@ -175,6 +176,7 @@ class ChatActivity : Activity() {
                     setRequestProperty("Accept", "text/event-stream")
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
+                activeConnection = connection
                 val request = JSONObject().put("task_type", "coding").put("max_tokens", 2048)
                     .put("messages", JSONArray(requestMessages))
                 connection.outputStream.use { it.write(request.toString().toByteArray(StandardCharsets.UTF_8)) }
@@ -226,6 +228,8 @@ class ChatActivity : Activity() {
                     answerBubble.text = "جواب حاصل نہیں ہو سکا: ${error.message}\nBackend URL اور سرور چیک کریں۔"
                     finishSending()
                 }
+            } finally {
+                activeConnection?.disconnect()
             }
         }
     }
