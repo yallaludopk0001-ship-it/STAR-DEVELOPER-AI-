@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Looper
 import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.View
@@ -296,11 +297,16 @@ class ChatActivity : Activity() {
                 }
             }
         }
-        try {
-            executor.execute(saveTask)
-        } catch (_: RejectedExecutionException) {
-            // If the screen is closing while a reply finishes, still persist the snapshot.
-            Thread(saveTask, "star-chat-save").start()
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            try {
+                executor.execute(saveTask)
+            } catch (_: RejectedExecutionException) {
+                // If the screen is closing, still persist the snapshot on a short-lived worker.
+                Thread(saveTask, "star-chat-save").start()
+            }
+        } else {
+            // A response worker saves synchronously before reporting completion to the UI.
+            saveTask.run()
         }
     }
 
