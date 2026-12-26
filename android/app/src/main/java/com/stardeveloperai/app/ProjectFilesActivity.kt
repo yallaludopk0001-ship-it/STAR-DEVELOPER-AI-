@@ -68,7 +68,7 @@ class ProjectFilesActivity : Activity() {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             textSize = 13f
-            singleLine = true
+            isSingleLine = true
             setPadding(dp(12), 0, dp(12), 0)
             background = rounded(panel, 11)
             addTextChangedListener(object : TextWatcher {
