@@ -182,9 +182,12 @@ async def get_project_memory(project_id: str):
 
 @router.post("/memory")
 async def add_project_memory(payload: MemoryRequest):
+    note = payload.note.strip()
+    if not note:
+        raise HTTPException(status_code=422, detail="Memory note cannot be blank")
     with _db() as db:
         cursor = db.execute("INSERT INTO project_memory(project_id,note) VALUES(?,?)",
-                             (payload.project_id, payload.note.strip()))
+                             (payload.project_id, note))
         memory_id = cursor.lastrowid
     return {"success": True, "id": memory_id, "project_id": payload.project_id}
 
