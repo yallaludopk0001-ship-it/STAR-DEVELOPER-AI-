@@ -292,25 +292,32 @@ class ProjectFilesActivity : Activity() {
 
     private fun runTransfer(message: String, clearSelection: Boolean = false, operation: () -> String) {
         if (fileWorker.isShutdown) return
+        transferDialog?.dismiss()
         transferDialog = ProgressDialog(this).apply {
             setProgressStyle(ProgressDialog.STYLE_SPINNER)
             setMessage(message)
             setCancelable(false)
             show()
         }
-        fileWorker.execute {
-            val result = try { operation() } catch (error: Exception) {
-                "Operation failed: ${error.message ?: "Unknown error"}"
-            }
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    transferDialog?.dismiss()
-                    transferDialog = null
-                    if (clearSelection) selectedItems.clear()
-                    refresh()
-                    toast(result)
+        try {
+            fileWorker.execute {
+                val result = try { operation() } catch (error: Exception) {
+                    "Operation failed: ${error.message ?: "Unknown error"}"
+                }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        transferDialog?.dismiss()
+                        transferDialog = null
+                        if (clearSelection) selectedItems.clear()
+                        refresh()
+                        toast(result)
+                    }
                 }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            transferDialog?.dismiss()
+            transferDialog = null
+            if (!isFinishing && !isDestroyed) toast("Transfer could not be started. Reopen File Manager and try again.")
         }
     }
 
