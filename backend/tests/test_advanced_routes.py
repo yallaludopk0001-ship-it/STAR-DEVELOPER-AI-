@@ -66,3 +66,47 @@ def test_urdu_instruction_preserves_request_message_limit():
     assert len(full_result) == 100
     assert full_result[0]["role"] == "system"
     assert full_result[-1]["content"] == "براہ کرم آخری پیغام برقرار رکھیں"
+
+
+def test_project_memory_crud_and_project_isolation(tmp_path, monkeypatch):
+    monkeypatch.setattr(advanced_routes, "DB_PATH", tmp_path / "memory.sqlite3")
+
+    async def exercise():
+        first = await advanced_routes.add_project_memory(
+            advanced_routes.MemoryRequest(project_id="project_a", note="  Keep Kotlin style  ")
+        )
+        second = await advanced_routes.add_project_memory(
+            advanced_routes.MemoryRequest(project_id="project_b", note="Separate project")
+        )
+        listed = await advanced_routes.get_project_memory("project_a")
+        assert listed["project_id"] == "project_a"
+        assert len(listed["memories"]) == 1
+        assert listed["memories"][0]["id"] == first["id"]
+        assert listed["memories"][0]["note"] == "Keep Kotlin style"
+
+        deleted = await advanced_routes.delete_project_memory(first["id"])
+        assert deleted["success"] is True
+        assert (await advanced_routes.get_project_memory("project_a"))["memories"] == []
+        assert len((await advanced_routes.get_project_memory("project_b"))["memories"]) == 1
+        return second
+
+    second = asyncio.run(exercise())
+    assert second["success"] is True
+
+
+def test_project_memory_rejects_blank_note(tmp_path, monkeypatch):
+    monkeypatch.setattr(advanced_routes, "DB_PATH", tmp_path / "memory.sqlite3")
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(advanced_routes.add_project_memory(
+            advanced_routes.MemoryRequest(project_id="project_a", note="   ")
+        ))
+
+    assert error.value.status_code == 422
+
+
+def test_project_memory_rejects_invalid_project_id():
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(advanced_routes.get_project_memory("../outside"))
+
+    assert error.value.status_code == 422
