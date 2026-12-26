@@ -392,16 +392,12 @@ class ProjectFilesActivity : Activity() {
         return folders.values.toList()
     }
 
-    private fun isWithin(parent: File, child: File): Boolean {
-        val rootPath = parent.canonicalPath
-        val childPath = child.canonicalPath
-        return childPath == rootPath || childPath.startsWith(rootPath + File.separator)
-    }
+    private fun isWithin(parent: File, child: File): Boolean =
+        ProjectPathGuard.isWithin(parent, child)
 
-    private fun isWithinRoot(file: File): Boolean = isWithin(rootDir, file)
+    private fun isWithinRoot(file: File): Boolean = ProjectPathGuard.isWithin(rootDir, file)
 
-    private fun isSafeChild(file: File): Boolean =
-        file.canonicalFile != rootDir.canonicalFile && isWithinRoot(file)
+    private fun isSafeChild(file: File): Boolean = ProjectPathGuard.isSafeChild(rootDir, file)
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
