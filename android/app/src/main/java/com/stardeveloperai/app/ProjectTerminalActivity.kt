@@ -91,7 +91,8 @@ class ProjectTerminalActivity : Activity() {
                 else appendLine("Project folder not found or access denied; using STARProjects root.")
             } catch (_: Exception) { appendLine("Invalid project folder; using STARProjects root.") }
         }
-        val suffix = currentDir.relativeTo(rootDir).path.let { if (it == ".") "" else "/$it" }
+        val workingDir = currentDir ?: rootDir
+        val suffix = workingDir.relativeTo(rootDir).path.let { if (it == ".") "" else "/$it" }
         appendLine("Working directory: /STARProjects" + suffix)
     }
 
