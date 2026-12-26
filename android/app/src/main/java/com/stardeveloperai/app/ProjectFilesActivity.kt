@@ -1,6 +1,7 @@
 package com.stardeveloperai.app
 
 import android.app.Activity
+import android.content.Intent
 import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
@@ -54,6 +55,10 @@ class ProjectFilesActivity : Activity() {
         actions.addView(action("New File") { createItem(false) }, LinearLayout.LayoutParams(0, dp(44), 1f))
         actions.addView(action("New Folder") { createItem(true) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(7) })
         root.addView(actions)
+        root.addView(action("Open Terminal Here") {
+            val relative = currentDir.relativeTo(rootDir).path
+            startActivity(Intent(this, ProjectTerminalActivity::class.java).putExtra("project_relative_dir", relative))
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
 
         val back = Button(this).apply {
             text = "↑  Parent folder"
@@ -116,6 +121,21 @@ class ProjectFilesActivity : Activity() {
                 setOnLongClickListener { confirmDelete(file); true }
             }
             row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+            if (file.isFile) {
+                val edit = Button(this).apply {
+                    text = "Edit"
+                    textSize = 10f
+                    isAllCaps = false
+                    setTextColor(Color.WHITE)
+                    background = rounded(Color.rgb(42, 83, 139), 9)
+                    setOnClickListener {
+                        val relative = file.relativeTo(rootDir).path
+                        startActivity(Intent(this@ProjectFilesActivity, CodeEditorActivity::class.java)
+                            .putExtra("project_relative_path", relative))
+                    }
+                }
+                row.addView(edit)
+            }
             val delete = Button(this).apply {
                 text = "Delete"
                 textSize = 10f
