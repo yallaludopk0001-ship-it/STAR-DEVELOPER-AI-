@@ -34,7 +34,7 @@ PYTHON_TARGETS = {
     "backend/app/auth/jwt_auth.py",
     "backend/app/security/validator.py",
 }
-LEASE_SECONDS = 90
+LEASE_SECONDS = 1800
 MAX_RESULT_CHARS = 16000
 
 
