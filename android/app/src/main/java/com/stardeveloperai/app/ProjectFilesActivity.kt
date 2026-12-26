@@ -328,7 +328,7 @@ class ProjectFilesActivity : Activity() {
             if (notify) toast("Destination exists or is not allowed.")
             return false
         }
-        if (source.isDirectory && target.toPath().startsWith(source.canonicalFile.toPath())) return false
+        if (source.isDirectory && isWithin(source, target)) return false
         return try {
             if (move) source.renameTo(target) else { copyTreeBounded(source, target); true }
         } catch (_: Exception) { target.deleteRecursively(); false }
@@ -392,17 +392,16 @@ class ProjectFilesActivity : Activity() {
         return folders.values.toList()
     }
 
-    private fun isWithinRoot(file: File): Boolean {
-        val root = rootDir.canonicalFile.toPath()
-        val path = file.canonicalFile.toPath()
-        return path == root || path.startsWith(root)
+    private fun isWithin(parent: File, child: File): Boolean {
+        val rootPath = parent.canonicalPath
+        val childPath = child.canonicalPath
+        return childPath == rootPath || childPath.startsWith(rootPath + File.separator)
     }
 
-    private fun isSafeChild(file: File): Boolean {
-        val root = rootDir.canonicalFile.toPath()
-        val path = file.canonicalFile.toPath()
-        return path != root && path.startsWith(root)
-    }
+    private fun isWithinRoot(file: File): Boolean = isWithin(rootDir, file)
+
+    private fun isSafeChild(file: File): Boolean =
+        file.canonicalFile != rootDir.canonicalFile && isWithinRoot(file)
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
