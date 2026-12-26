@@ -210,7 +210,12 @@ class MainActivity : Activity() {
         composer.addView(voice, LinearLayout.LayoutParams(dp(40), dp(43)).apply { rightMargin = dp(5) })
         val speak = compactComposerButton("🔊", Color.rgb(42, 48, 78)) { speakLatestAnswer() }
         composer.addView(speak, LinearLayout.LayoutParams(dp(40), dp(43)).apply { rightMargin = dp(5) })
-        val send = compactComposerButton("➤", accent) { sendMessage() }
+        val send = compactComposerButton("➤", accent) {
+            val initial = prompt.text.toString().trim()
+            val chatIntent = Intent(this, ChatActivity::class.java)
+            if (initial.isNotEmpty()) chatIntent.putExtra("initial_prompt", initial)
+            startActivity(chatIntent)
+        }
         composer.addView(send, LinearLayout.LayoutParams(dp(46), dp(43)))
         root.addView(composer, margin(top = 9, bottom = 7))
 
@@ -784,79 +789,7 @@ class MainActivity : Activity() {
     }
 
     private fun showChatHistory() {
-        networkExecutor.execute {
-            try {
-                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection)
-                conn.connectTimeout = 10000
-                conn.readTimeout = 20000
-                val code = conn.responseCode
-                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
-                conn.disconnect()
-                if (code !in 200..299) throw IllegalStateException("HTTP " + code)
-                val items = JSONObject(raw).optJSONArray("conversations") ?: JSONArray()
-                runOnUiThread {
-                    if (items.length() == 0) {
-                        AlertDialog.Builder(this).setTitle("Chat History")
-                            .setMessage("ابھی کوئی محفوظ گفتگو موجود نہیں۔")
-                            .setPositiveButton("OK", null).show()
-                        return@runOnUiThread
-                    }
-                    val search = EditText(this).apply {
-                        hint = "گفتگو تلاش کریں..."
-                        setTextColor(Color.WHITE)
-                        setHintTextColor(muted)
-                        setPadding(dp(12), dp(10), dp(12), dp(10))
-                        background = rounded(panel, 10)
-                    }
-                    val list = ListView(this)
-                    val dialogContent = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(16), dp(8), dp(16), 0)
-                        addView(search, LinearLayout.LayoutParams(-1, dp(48)))
-                        addView(list, LinearLayout.LayoutParams(-1, dp(340)))
-                    }
-                    val rows = (0 until items.length()).map { items.getJSONObject(it) }
-                    var filtered = rows
-                    val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1,
-                        rows.map { it.optString("title", "Conversation") + " • " + it.optString("updated_at") }.toMutableList())
-                    list.adapter = adapter
-                    fun refresh(query: String) {
-                        filtered = rows.filter {
-                            it.optString("title").contains(query, ignoreCase = true) ||
-                                it.optString("id").contains(query, ignoreCase = true)
-                        }
-                        adapter.clear()
-                        adapter.addAll(filtered.map {
-                            it.optString("title", "Conversation") + " • " + it.optString("updated_at")
-                        })
-                        adapter.notifyDataSetChanged()
-                    }
-                    search.addTextChangedListener(object : TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refresh(s?.toString().orEmpty()) }
-                        override fun afterTextChanged(s: Editable?) {}
-                    })
-                    val dialog = AlertDialog.Builder(this).setTitle("Search Chat History")
-                        .setView(dialogContent).setNegativeButton("Close", null).create()
-                    list.setOnItemClickListener { _, _, position, _ ->
-                        filtered.getOrNull(position)?.let { loadConversation(it.optString("id")) }
-                        dialog.dismiss()
-                    }
-                    list.setOnItemLongClickListener { _, _, position, _ ->
-                        val selected = filtered.getOrNull(position) ?: return@setOnItemLongClickListener true
-                        AlertDialog.Builder(this).setTitle("Delete conversation?")
-                            .setMessage(selected.optString("title"))
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Delete") { _, _ -> deleteConversation(selected.optString("id")) }
-                            .show()
-                        true
-                    }
-                    dialog.show()
-                }
-            } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "History error: " + e.message, Toast.LENGTH_LONG).show() }
-            }
-        }
+        startActivity(Intent(this, ChatActivity::class.java).putExtra("open_sessions", true))
     }
 
     private fun deleteConversation(id: String) {
