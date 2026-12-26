@@ -132,6 +132,17 @@ class CodeEditorActivity : Activity() {
         historyTools.addView(secondaryAction("Save As") { saveAs() },
             LinearLayout.LayoutParams(0, dp(36), 1f).apply { leftMargin = dp(6) })
         root.addView(historyTools, params(bottom = 7))
+        val navigationTools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        navigationTools.addView(secondaryAction("Find") { showFindDialog() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(5) })
+        navigationTools.addView(secondaryAction("Replace") { showReplaceDialog() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(5) })
+        navigationTools.addView(secondaryAction("Go to Line") { showGoToLineDialog() },
+            LinearLayout.LayoutParams(0, dp(36), 1f))
+        root.addView(navigationTools, params(bottom = 7))
 
         status = TextView(this).apply {
             text = "●  READY  •  Save locally or ask AI to review your code"
@@ -359,6 +370,122 @@ class CodeEditorActivity : Activity() {
                 currentDocumentUri = null
                 filename.setText("Main.kt")
                 status.text = "New document • READY"
+            }
+            .show()
+    }
+
+    private fun showFindDialog() {
+        val query = EditText(this).apply {
+            hint = "Search in current file"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Find")
+            .setView(query)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Find next") { _, _ -> findNext(query.text.toString()) }
+            .show()
+    }
+
+    private fun findNext(query: String) {
+        if (query.isBlank()) {
+            Toast.makeText(this, "Search text لکھیں۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val source = code.text.toString()
+        val start = if (code.selectionEnd >= 0) code.selectionEnd else code.selectionStart
+        val match = source.indexOf(query, start.coerceAtLeast(0), ignoreCase = true)
+            .takeIf { it >= 0 } ?: source.indexOf(query, 0, ignoreCase = true)
+        if (match < 0) {
+            status.text = "No match found"
+            Toast.makeText(this, "متن نہیں ملا۔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        code.requestFocus()
+        code.setSelection(match, match + query.length)
+        status.text = "Found at line " + (source.substring(0, match).count { it == '\n' } + 1)
+    }
+
+    private fun showReplaceDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val search = EditText(this).apply {
+            hint = "Find text"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+        val replacement = EditText(this).apply {
+            hint = "Replace with"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+        container.addView(search)
+        container.addView(replacement, params(top = 8))
+        AlertDialog.Builder(this)
+            .setTitle("Replace")
+            .setView(container)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Replace all") { _, _ ->
+                val target = search.text.toString()
+                if (target.isNotEmpty()) {
+                    val source = code.text.toString()
+                    val updated = source.replace(target, replacement.text.toString(), ignoreCase = true)
+                    if (updated != source) {
+                        code.setText(updated)
+                        status.text = "Replaced all occurrences"
+                    } else {
+                        Toast.makeText(this, "متن نہیں ملا۔", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setPositiveButton("Replace next") { _, _ ->
+                val target = search.text.toString()
+                if (target.isNotEmpty()) {
+                    val start = code.selectionStart.coerceAtLeast(0)
+                    val source = code.text.toString()
+                    val match = source.indexOf(target, start, ignoreCase = true)
+                        .takeIf { it >= 0 } ?: source.indexOf(target, 0, ignoreCase = true)
+                    if (match >= 0) {
+                        code.text.replace(match, match + target.length, replacement.text.toString())
+                        status.text = "Replaced one occurrence"
+                    } else {
+                        Toast.makeText(this, "متن نہیں ملا۔", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun showGoToLineDialog() {
+        val lineInput = EditText(this).apply {
+            hint = "Line number"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Go to Line")
+            .setView(lineInput)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Go") { _, _ ->
+                val requested = lineInput.text.toString().toIntOrNull()
+                val lines = code.text.toString().split('\n')
+                if (requested == null || requested !in 1..lines.size) {
+                    Toast.makeText(this, "درست لائن نمبر درج کریں (1-" + lines.size + ")۔", Toast.LENGTH_SHORT).show()
+                } else {
+                    var offset = 0
+                    for (index in 0 until requested - 1) offset += lines[index].length + 1
+                    code.requestFocus()
+                    code.setSelection(offset.coerceIn(0, code.text.length))
+                    status.text = "Cursor moved to line " + requested
+                }
             }
             .show()
     }
