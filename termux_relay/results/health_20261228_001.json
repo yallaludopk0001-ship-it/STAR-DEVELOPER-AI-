@@ -1,0 +1,9 @@
+{
+  "id": "health_20261228_001",
+  "status": "success",
+  "result": {
+    "ok": true,
+    "worker": "online",
+    "mode": "read-only"
+  }
+}
