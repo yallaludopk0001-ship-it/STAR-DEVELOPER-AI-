@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .core.config import *
 from .ai_manager.model_slots import ModelSlotUpdate, ModelSlotRegistry
 from .workspace import list_conversations, get_conversation, save_conversation, delete_conversation, extract_document
+from .star_connect.router import router as star_connect_router
 
 class ChatMessage(BaseModel):
     role: str = Field(pattern="^(system|user|assistant)$")
@@ -61,6 +62,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(star_connect_router)
 
 
 @app.on_event("startup")
