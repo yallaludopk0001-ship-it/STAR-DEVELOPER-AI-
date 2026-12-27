@@ -138,6 +138,9 @@ class MainActivity : Activity() {
         quickActions.addView(workspaceTile("◷", "Chat sessions", "محفوظ گفتگو تلاش کریں", Color.rgb(113, 75, 151)) {
             showChatHistory()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("⇄", "STAR CONNECT", "محفوظ Termux رابطہ", Color.rgb(27, 112, 125)) {
+            startActivity(Intent(this, StarConnectActivity::class.java))
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
 
         val quickScroll = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -341,7 +344,7 @@ class MainActivity : Activity() {
         val labels = arrayOf(
             "AI Workspace", "Compare AI", "AI Code Editor", "Terminal",
             "Bug Fixer", "Project Memory", "Chat History", "File Analyzer",
-            "Analyze Image", "Export Project ZIP", "Backend Settings"
+            "Analyze Image", "Export Project ZIP", "Backend Settings", "STAR CONNECT"
         )
         AlertDialog.Builder(this).setTitle("STAR AI Tools")
             .setItems(labels) { _, which ->
@@ -357,6 +360,7 @@ class MainActivity : Activity() {
                     8 -> chooseImageToAnalyze()
                     9 -> exportProject()
                     10 -> showBackendSettings()
+                    11 -> startActivity(Intent(this, StarConnectActivity::class.java))
                 }
             }.show()
     }
