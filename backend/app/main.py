@@ -1,11 +1,14 @@
-"""STAR DEVELOPER AI - Main Application Entry Point"""
+"""STAR DEVELOPER AI - Main Application Entry Point."""
+
+import os
 
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from core.config import *
 
-# Create FastAPI application
+from core.config import CORS_ORIGINS, DEBUG, HOST, PORT
+from security.validator import SecurityHeaders
+
 app = FastAPI(
     title="STAR DEVELOPER AI",
     description="A complete AI-powered software development platform",
@@ -14,16 +17,30 @@ app = FastAPI(
     redoc_url="/api/redoc",
 )
 
-# Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
-# Health check endpoint
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    for name, value in SecurityHeaders.HEADERS.items():
+        response.headers.setdefault(name, value)
+
+    # Set HSTS only when the deployment explicitly guarantees HTTPS.
+    if os.getenv("STAR_FORCE_HTTPS", "false").lower() == "true":
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=31536000; includeSubDomains",
+        )
+    return response
+
+
 @app.get("/health")
 async def health_check():
     return {
@@ -32,7 +49,7 @@ async def health_check():
         "version": "0.1.0",
     }
 
-# Root endpoint
+
 @app.get("/")
 async def root():
     return {
@@ -41,10 +58,6 @@ async def root():
         "documentation": "/api/docs",
     }
 
+
 if __name__ == "__main__":
-    uvicorn.run(
-        "main:app",
-        host=HOST,
-        port=PORT,
-        reload=DEBUG,
-    )
+    uvicorn.run("main:app", host=HOST, port=PORT, reload=DEBUG)
