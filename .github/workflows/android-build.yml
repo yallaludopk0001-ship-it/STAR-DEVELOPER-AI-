@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - fix/ai-engine-provider-routing
+      - feature/star-connect-legacy-app
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"
