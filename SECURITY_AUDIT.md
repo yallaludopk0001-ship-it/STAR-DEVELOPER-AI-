@@ -70,6 +70,17 @@ Recommended remediation:
 - Verify path handling and project file operations against traversal and symlink cases.
 - Build and test the Android app separately; this review does not establish APK/AAB build success.
 
-## Status
+## Remediation update — 2026-12-28
 
-Initial static findings documented. No production code was modified by this report. Do not treat the project as security-audited or release-ready until remediation and runtime verification are complete.
+A remediation patch has been committed on this audit branch:
+- Production configuration now refuses a missing or short JWT signing secret unless explicit DEBUG mode is enabled.
+- The rate limiter now uses monotonic time, validates its configuration, and has focused tests.
+- Baseline response security headers are installed by FastAPI middleware; HSTS is opt-in for HTTPS deployments.
+- JWT dependencies are standardized on PyJWT, matching the existing `jwt.encode` / `jwt.decode` API.
+- Added `tests/test_security_basics.py`.
+
+## Remaining verification
+
+The changes have been committed to the audit branch, but the test suite, dependency audit, live HTTP header checks, and Android build have not yet been executed. The rate limiter remains process-local and is not suitable as a shared limit across multiple workers. Review CSP compatibility with the actual frontend/docs before production rollout. Set a strong random `SECRET_KEY` in deployment configuration before starting with DEBUG disabled.
+
+Do not treat the project as fully security-audited or release-ready until CI and runtime verification pass.
