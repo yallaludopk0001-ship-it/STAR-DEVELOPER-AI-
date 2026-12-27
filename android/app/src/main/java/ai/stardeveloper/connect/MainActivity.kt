@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -56,7 +57,7 @@ private fun ConnectScreen(secrets: SecretStore) {
             OutlinedTextField(
                 value = token, onValueChange = { token = it },
                 label = { Text("Gateway bearer token") }, modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true, visualTransformation = PasswordVisualTransformation()
             )
             Button(
                 onClick = {
@@ -104,8 +105,12 @@ private fun ConnectScreen(secrets: SecretStore) {
 
 private object McpProbe {
     fun listTools(endpoint: String, token: String): List<String> {
-        require(endpoint.startsWith("https://") || endpoint.startsWith("http://127.0.0.1") || endpoint.startsWith("http://localhost")) {
-            "Use HTTPS, or localhost for on-device testing."
+        val parsedEndpoint = URL(endpoint)
+        val secureRemote = parsedEndpoint.protocol.equals("https", ignoreCase = true)
+        val loopbackHttp = parsedEndpoint.protocol.equals("http", ignoreCase = true) &&
+            parsedEndpoint.host.lowercase() in setOf("127.0.0.1", "localhost")
+        require(secureRemote || loopbackHttp) {
+            "Use HTTPS remotely, or exact localhost/127.0.0.1 for on-device testing."
         }
         val init = JSONObject().apply {
             put("jsonrpc", "2.0")
