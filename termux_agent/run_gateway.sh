@@ -15,7 +15,7 @@ set -a
 . "$ENV_FILE"
 set +a
 
-if [[ "${#STAR_GATEWAY_TOKEN}" -lt 40 ]]; then
+if [[ "${#STAR_GATEWAY_TOKEN:-}" -lt 40 ]]; then
   echo "STAR_GATEWAY_TOKEN is missing or too short." >&2
   exit 1
 fi
