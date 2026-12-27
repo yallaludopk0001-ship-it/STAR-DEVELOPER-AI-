@@ -134,6 +134,9 @@ def run_action(request: dict[str, Any]) -> dict[str, Any]:
 def valid_request(payload: Any, expected_id: str) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise RelayError("Request must be a JSON object.")
+    allowed_fields = {"id", "action", "path", "created_at"}
+    if set(payload) - allowed_fields:
+        raise RelayError("Request contains unsupported fields.")
     if payload.get("id") != expected_id or not ID_RE.fullmatch(expected_id):
         raise RelayError("Request ID does not match its filename.")
     created_at = payload.get("created_at")
