@@ -4,6 +4,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from core.config import *
+from star_connect.router import router as star_connect_router
 
 # Create FastAPI application
 app = FastAPI(
@@ -22,6 +23,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Integrated STAR CONNECT module
+app.include_router(star_connect_router)
 
 # Health check endpoint
 @app.get("/health")
