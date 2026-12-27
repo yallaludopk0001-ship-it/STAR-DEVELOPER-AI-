@@ -173,8 +173,8 @@ private class SecretStore(private val activity: ComponentActivity) {
 
     fun write(name: String, value: String) {
         val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        var key = keyStore.getKey(alias, null) as? javax.crypto.SecretKey
-        if (key == null) {
+        val existing = keyStore.getKey(alias, null) as? javax.crypto.SecretKey
+        val key = existing ?: run {
             val generator = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore")
             generator.init(
                 android.security.keystore.KeyGenParameterSpec.Builder(
@@ -184,7 +184,7 @@ private class SecretStore(private val activity: ComponentActivity) {
                     .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
                     .setRandomizedEncryptionRequired(true).build()
             )
-            key = generator.generateKey()
+            generator.generateKey()
         }
         val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
