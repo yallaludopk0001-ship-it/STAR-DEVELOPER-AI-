@@ -1,0 +1,9 @@
+{
+  "id": "gitstatus_20261228_002",
+  "status": "success",
+  "result": {
+    "return_code": 0,
+    "stdout": "## feature/termux-relay...origin/feature/termux-relay\n",
+    "stderr": ""
+  }
+}
