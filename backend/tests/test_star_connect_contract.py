@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from star_connect.router import router
+from backend.app.star_connect.router import router
 
 
 def test_status_is_not_connected_until_configured():
