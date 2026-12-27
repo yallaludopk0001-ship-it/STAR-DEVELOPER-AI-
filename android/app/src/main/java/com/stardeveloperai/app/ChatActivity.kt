@@ -284,7 +284,7 @@ class ChatActivity : Activity() {
         })
         if (!isUser) {
             val copy = TextView(this).apply {
-                text = "Copy"
+                setText("Copy")
                 textSize = 11f
                 setTextColor(Color.rgb(174, 151, 255))
                 setPadding(dp(12), dp(7), dp(12), dp(7))
