@@ -1,109 +1,89 @@
-"""STAR DEVELOPER AI - Input Validation and Security"""
+"""STAR DEVELOPER AI - Input Validation and Security."""
 
 import re
-import hashlib
-import base64
-from typing import Any, Optional
-from pydantic import validator, root_validator
+import time
+
 
 class InputValidator:
     """Input validation utilities."""
-    
-    # SQL injection patterns
-    SQL_PATTERNS = [
-        r"(?i)\b(DROP|DELETE|INSERT|UPDATE|SELECT|ALTER|CREATE|TRUNCATE)\b",
-        r"(?i)\b(UNION|EXEC|EXECUTE|SCRIPT)\b",
-        r"(?i)(\b--|\/\*|\*\/)",  # SQL comments
-    ]
-    
-    # XSS patterns
+
     XSS_PATTERNS = [
         r"(?i)(<script[^>]*>.*?</script>)",
         r"(?i)(onload|onerror|onfocus|onblur)\s*=",
         r"(?i)(javascript:|vbscript:|data:text/html)",
         r"(?i)(<iframe|<frame|<meta)",
     ]
-    
-    # Path traversal patterns
+
     PATH_PATTERNS = [
         r"\.\.",
         r"\betc\b.*passwd",
         r"\betc\b.*shadow",
     ]
-    
-    @classmethod
-    def validate_no_sql_injection(cls, value: str) -> str:
-        """Validate input doesn't contain SQL injection patterns."""
-        for pattern in cls.SQL_PATTERNS:
-            if re.search(pattern, value):
-                raise ValueError(f"Potential SQL injection detected: {pattern}")
-        return value
-    
+
     @classmethod
     def validate_no_xss(cls, value: str) -> str:
-        """Validate input doesn't contain XSS patterns."""
+        """Reject obvious active-content payloads; still encode output by context."""
         for pattern in cls.XSS_PATTERNS:
             if re.search(pattern, value):
-                raise ValueError(f"Potential XSS detected: {pattern}")
+                raise ValueError("Potential XSS content detected")
         return value
-    
+
     @classmethod
     def validate_no_path_traversal(cls, value: str) -> str:
-        """Validate input doesn't contain path traversal patterns."""
+        """Reject common traversal markers in user-supplied paths."""
         for pattern in cls.PATH_PATTERNS:
             if re.search(pattern, value):
-                raise ValueError(f"Potential path traversal detected: {pattern}")
+                raise ValueError("Potential path traversal detected")
         return value
-    
+
     @classmethod
     def sanitize_filename(cls, filename: str) -> str:
-        """Sanitize filename to prevent path traversal and injection."""
-        # Remove path separators and traversal
-        sanitized = re.sub(r'[\\/:*?"<>|]', '', filename)
-        sanitized = re.sub(r'\.\.', '', sanitized)
-        sanitized = re.sub(r'^\.\/', '', sanitized)
-        # Limit length
-        sanitized = sanitized[:255]
+        """Return a conservative filename without path separators."""
+        sanitized = re.sub(r'[\\/:*?"<>|]', "", filename)
+        sanitized = sanitized.replace("..", "")
+        sanitized = sanitized.lstrip(".")[:255]
         return sanitized or "unnamed"
 
 
 class RateLimiter:
-    """Simple rate limiter for API endpoints."""
-    
+    """Process-local fixed-window limiter; use shared storage across workers."""
+
     def __init__(self, calls: int, period: int):
+        if calls <= 0 or period <= 0:
+            raise ValueError("calls and period must be positive")
         self.calls = calls
         self.period = period
         self.calls_made = 0
-        self.start_time = datetime.now()
-    
+        self.start_time = time.monotonic()
+
     def check_rate_limit(self) -> bool:
-        """Check if within rate limit."""
-        now = datetime.now()
-        elapsed = (now - self.start_time).total_seconds()
-        
-        if elapsed >= self.period:
-            # Reset counter
+        """Return whether this request is within the current window."""
+        now = time.monotonic()
+        if now - self.start_time >= self.period:
             self.calls_made = 0
             self.start_time = now
-        
+
         if self.calls_made >= self.calls:
             return False
-        
+
         self.calls_made += 1
         return True
-    
+
     def get_remaining(self) -> int:
-        """Get remaining calls."""
+        """Return the number of calls remaining in this window."""
         return max(0, self.calls - self.calls_made)
 
 
 class SecurityHeaders:
-    """Security headers for HTTP responses."""
-    
+    """Baseline response headers; HSTS is enabled only by HTTPS deployment config."""
+
     HEADERS = {
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
-        "X-XSS-Protection": "1; mode=block",
-        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https: http:; style-src 'self' 'unsafe-inline' https: http:",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Content-Security-Policy": (
+            "default-src 'self'; object-src 'none'; base-uri 'self'; "
+            "frame-ancestors 'none'; form-action 'self'"
+        ),
     }
