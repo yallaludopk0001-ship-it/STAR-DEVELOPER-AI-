@@ -1,0 +1,9 @@
+{
+  "id": "chatgpt_health_20261228_002",
+  "status": "success",
+  "result": {
+    "ok": true,
+    "worker": "online",
+    "mode": "read-only"
+  }
+}
