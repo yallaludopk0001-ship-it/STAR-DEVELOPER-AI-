@@ -25,6 +25,10 @@ Build a complete AI Software Development Platform with support for 35+ independe
 - Project management
 - AI model routing and optimization
 
+## Android application
+
+The native Android application lives in `android/`. STAR CONNECT is an integrated screen within STAR DEVELOPER AI, not a separate app. The first milestone checks the backend status over HTTPS; it does not execute terminal commands.
+
 ## Architecture
 
 - **Backend**: Python + FastAPI
