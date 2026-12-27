@@ -1,0 +1,64 @@
+{
+  "id": "chatgpt_listdir_20261228_001",
+  "status": "success",
+  "result": {
+    "path": ".",
+    "entries": [
+      {
+        "name": ".git",
+        "type": "directory",
+        "size": null
+      },
+      {
+        "name": ".github",
+        "type": "directory",
+        "size": null
+      },
+      {
+        "name": ".gitignore",
+        "type": "file",
+        "size": 282
+      },
+      {
+        "name": ".pytest_cache",
+        "type": "directory",
+        "size": null
+      },
+      {
+        "name": "backend",
+        "type": "directory",
+        "size": null
+      },
+      {
+        "name": "DEVELOPMENT_SUMMARY.md",
+        "type": "file",
+        "size": 8004
+      },
+      {
+        "name": "LICENSE",
+        "type": "file",
+        "size": 1073
+      },
+      {
+        "name": "README.md",
+        "type": "file",
+        "size": 1657
+      },
+      {
+        "name": "requirements.txt",
+        "type": "file",
+        "size": 511
+      },
+      {
+        "name": "termux_relay",
+        "type": "directory",
+        "size": null
+      },
+      {
+        "name": "tests",
+        "type": "directory",
+        "size": null
+      }
+    ]
+  }
+}
