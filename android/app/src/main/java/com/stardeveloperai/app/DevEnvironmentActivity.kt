@@ -108,7 +108,7 @@ class DevEnvironmentActivity : Activity() {
             setHintTextColor(Color.rgb(130, 140, 175))
             setTextColor(Color.WHITE)
             textSize = 13f
-            singleLine = true
+            isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setPadding(dp(12), dp(12), dp(12), dp(12))
             background = rounded(panelColor, 10)
@@ -120,7 +120,7 @@ class DevEnvironmentActivity : Activity() {
             setHintTextColor(Color.rgb(130, 140, 175))
             setTextColor(Color.WHITE)
             textSize = 13f
-            singleLine = true
+            isSingleLine = true
             setPadding(dp(12), dp(12), dp(12), dp(12))
             background = rounded(panelColor, 10)
         }
