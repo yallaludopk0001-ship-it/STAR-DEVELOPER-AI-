@@ -11,6 +11,10 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.text.InputType
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.io.File
 
 class ProjectTerminalActivity : Activity() {
@@ -106,7 +110,8 @@ class ProjectTerminalActivity : Activity() {
             if (parts.isEmpty()) return
             val args = parts.drop(1)
             when (parts[0].lowercase()) {
-                "help" -> appendLine("help                 Show commands\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nmv <src> <dest>      Move or rename item\ncp <src> <dest>      Copy file or folder\nclear                Clear screen\n\nOnly STARProjects is accessible; no system shell is executed.")
+                "help" -> appendLine("help                 Show commands\nbuild                Request a Termux Gradle debug APK build\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nmv <src> <dest>      Move or rename item\ncp <src> <dest>      Copy file or folder\nclear                Clear screen\n\nOnly STARProjects is accessible; no system shell is executed.")
+                "build" -> requestRemoteGradleBuild()
                 "pwd" -> {
                     val relative = currentDir!!.relativeTo(rootDir).path
                     appendLine("/STARProjects" + if (relative.isBlank()) "" else "/$relative")
@@ -204,6 +209,96 @@ class ProjectTerminalActivity : Activity() {
         }
     }
 
+    /**
+     * Requests the fixed Gradle assembleDebug task from the paired Termux worker.
+     * The worker still requires local YES approval before executing Gradle.
+     */
+    private fun requestRemoteGradleBuild() {
+        val tokenInput = EditText(this).apply {
+            hint = "Remote Agent Admin Token"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Authorize Android Build")
+            .setMessage("Enter the backend Remote Agent Admin Token. The paired Termux worker will ask for a second YES approval before running Gradle.")
+            .setView(tokenInput)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Queue Build") { _, _ ->
+                val token = tokenInput.text.toString().trim()
+                if (token.length < 32) {
+                    appendLine("Build not queued: admin token must be at least 32 characters.")
+                } else {
+                    appendLine("Requesting Gradle assembleDebug from paired Termux worker...")
+                    Thread {
+                        try {
+                            val base = getSharedPreferences("star_backend_settings", MODE_PRIVATE)
+                                .getString("base_url", BuildConfig.BACKEND_BASE_URL)
+                                ?.trim()?.trimEnd('/')
+                                ?.takeIf { it.isNotBlank() } ?: BuildConfig.BACKEND_BASE_URL
+                            val queued = remoteAgentRequest(
+                                URL("$base/api/v1/remote-agent/tasks"), "POST", token,
+                                JSONObject().put("action", "gradle_assemble_debug")
+                                    .put("relative_directory", "android")
+                                    .put("relative_path", "").toString()
+                            )
+                            val taskId = queued.getString("task_id")
+                            runOnUiThread { appendLine("Build task queued: $taskId. Approve it in the Termux prompt.") }
+                            val deadline = System.currentTimeMillis() + 16 * 60 * 1000L
+                            var finished = false
+                            while (System.currentTimeMillis() < deadline && !finished) {
+                                Thread.sleep(2500)
+                                val status = remoteAgentRequest(
+                                    URL("$base/api/v1/remote-agent/tasks/$taskId"), "GET", token, null
+                                )
+                                when (status.optString("status")) {
+                                    "succeeded" -> {
+                                        runOnUiThread {
+                                            appendLine("GRADLE BUILD SUCCEEDED")
+                                            appendLine(status.optString("result").takeLast(10000))
+                                            appendLine("APK output: android/app/build/outputs/apk/debug/ on the Termux project.")
+                                        }
+                                        finished = true
+                                    }
+                                    "failed" -> {
+                                        runOnUiThread {
+                                            appendLine("GRADLE BUILD FAILED / REJECTED")
+                                            appendLine(status.optString("error").takeLast(10000))
+                                        }
+                                        finished = true
+                                    }
+                                }
+                            }
+                            if (!finished) runOnUiThread { appendLine("Build status timed out in the app. Check Termux before retrying.") }
+                        } catch (e: Exception) {
+                            runOnUiThread { appendLine("Remote build error: " + (e.message ?: "connection failed")) }
+                        }
+                    }.start()
+                }
+            }.show()
+    }
+
+    private fun remoteAgentRequest(url: URL, method: String, adminToken: String, body: String?): JSONObject {
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15000
+            readTimeout = 20000
+            setRequestProperty("X-Remote-Agent-Admin-Token", adminToken)
+            setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("HTTP $code: " + response.take(500))
+            return JSONObject(response)
+        } finally { connection.disconnect() }
+    }
     private fun tokenize(input: String): List<String> {
         val result = mutableListOf<String>()
         val token = StringBuilder()
