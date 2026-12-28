@@ -139,3 +139,36 @@ def test_validate_project_changes_rejects_empty_or_oversized_patch():
     raw = '{"changes":[{"path":"main.py","content":"' + ("x" * 2_000_001) + '"}]}'
     with pytest.raises(ValueError):
         advanced_routes.validate_project_changes(raw, {"main.py": "old"})
+
+
+def test_check_project_sources_passes_python_json_and_xml():
+    results = advanced_routes.check_project_sources({
+        "main.py": "def add(a, b):\\n    return a + b\\n",
+        "settings.json": '{"enabled": true}',
+        "layout.xml": "<root><item /></root>",
+    })
+    assert [item["status"] for item in results] == ["passed", "passed", "passed"]
+
+
+def test_check_project_sources_reports_python_syntax_error():
+    results = advanced_routes.check_project_sources({"broken.py": "def broken(:\\n pass"})
+    assert results[0]["status"] == "failed"
+    assert "line" in results[0]["detail"]
+
+
+def test_check_project_sources_reports_invalid_json_and_xml():
+    results = advanced_routes.check_project_sources({
+        "settings.json": '{"enabled": ',
+        "layout.xml": "<root>",
+    })
+    assert [item["status"] for item in results] == ["failed", "failed"]
+
+
+def test_check_project_sources_marks_unsupported_formats_not_run():
+    results = advanced_routes.check_project_sources({"MainActivity.kt": "class MainActivity"})
+    assert results[0]["status"] == "not_run"
+
+
+def test_check_project_sources_rejects_unsafe_paths():
+    with pytest.raises(ValueError, match="Unsafe"):
+        advanced_routes.check_project_sources({"../outside.py": "print('bad')"})
