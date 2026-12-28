@@ -131,7 +131,7 @@ class DevEnvironmentActivity : Activity() {
             "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
             "Architecture: $abi\n" +
             "Free app-storage volume: ${formatBytes(freeBytes)} / ${formatBytes(totalBytes)}\n" +
-            "Workspace: " + if (workspacePath.isDirectory) "Ready" else "Not prepared" +
+            "Workspace: " + (if (workspacePath.isDirectory) "Ready" else "Not prepared") +
             "\nToolchain: Not installed"
     }
 
