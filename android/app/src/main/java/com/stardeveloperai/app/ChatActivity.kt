@@ -183,6 +183,10 @@ class ChatActivity : Activity() {
                     doOutput = true
                     setRequestProperty("Accept", "text/event-stream")
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    ApiKeyStore.active(this@ChatActivity)?.let { (provider, key) ->
+                        setRequestProperty("X-STAR-Provider", provider)
+                        setRequestProperty("X-STAR-API-Key", key)
+                    }
                 }
                 activeConnection = connection
                 val request = JSONObject().put("task_type", "coding").put("max_tokens", 2048)
