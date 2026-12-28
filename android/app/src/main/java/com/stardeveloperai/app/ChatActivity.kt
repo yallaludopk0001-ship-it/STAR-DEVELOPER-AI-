@@ -461,7 +461,7 @@ class ChatActivity : Activity() {
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             background = rounded(panel, 12)
             setPadding(dp(13), dp(10), dp(13), dp(10))
         }
