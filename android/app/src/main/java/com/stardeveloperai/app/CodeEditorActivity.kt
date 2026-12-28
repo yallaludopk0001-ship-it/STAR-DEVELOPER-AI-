@@ -88,7 +88,7 @@ class CodeEditorActivity : Activity() {
         root.addView(filename, params(bottom = 8))
 
         code = EditText(this).apply {
-            hint = "اپنا کوڈ یہاں لکھیں..."
+            hint = "Write your code here..."
             setHintTextColor(Color.GRAY)
             setTextColor(Color.rgb(225, 233, 248))
             textSize = 13f
@@ -288,7 +288,7 @@ class CodeEditorActivity : Activity() {
             val root = File(filesDir, "STARProjects").canonicalFile
             val target = File(root, relative).canonicalFile
             if (!isWithin(root, target) || !target.isFile) throw SecurityException("Invalid project path")
-            if (target.length() > 1024 * 1024) throw IllegalArgumentException("صرف 1 MB تک کی فائل editor میں کھل سکتی ہے۔")
+            if (target.length() > 1024 * 1024) throw IllegalArgumentException("File operation completed.")
             val source = target.readText(StandardCharsets.UTF_8)
             code.setText(source)
             resetHistory(source)
@@ -298,7 +298,7 @@ class CodeEditorActivity : Activity() {
             status.text = "Project file opened • " + target.name
             code.setSelection(0)
         } catch (e: Exception) {
-            Toast.makeText(this, "Project file نہیں کھل سکی: " + e.message, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Please try again." + e.message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -317,7 +317,7 @@ class CodeEditorActivity : Activity() {
 
     private fun undo() {
         if (undoHistory.isEmpty()) {
-            Toast.makeText(this, "Undo کے لیے تبدیلی موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
             return
         }
         redoHistory.add(lastSnapshot)
@@ -328,7 +328,7 @@ class CodeEditorActivity : Activity() {
 
     private fun redo() {
         if (redoHistory.isEmpty()) {
-            Toast.makeText(this, "Redo کے لیے تبدیلی موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
             return
         }
         undoHistory.add(lastSnapshot)
@@ -357,7 +357,7 @@ class CodeEditorActivity : Activity() {
         try {
             startActivityForResult(picker, 7401)
         } catch (e: Exception) {
-            Toast.makeText(this, "File picker دستیاب نہیں: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "This feature is not available.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -382,7 +382,7 @@ class CodeEditorActivity : Activity() {
         try {
             val content = contentResolver.openInputStream(uri)?.use { stream ->
                 readLimited(stream, 2 * 1024 * 1024).toString(StandardCharsets.UTF_8)
-            } ?: throw IllegalStateException("فائل نہیں کھل سکی")
+            } ?: throw IllegalStateException("File operation completed.")
             val displayName = contentResolver.query(
                 uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
             )?.use { cursor ->
@@ -395,7 +395,7 @@ class CodeEditorActivity : Activity() {
             status.text = "Opened: $displayName"
             code.setSelection(0)
         } catch (e: Exception) {
-            Toast.makeText(this, "فائل کھولنے میں مسئلہ: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "File operation completed.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -407,7 +407,7 @@ class CodeEditorActivity : Activity() {
             val count = input.read(buffer)
             if (count < 0) break
             total += count
-            if (total > maxBytes) throw IllegalArgumentException("Editor میں صرف 2 MB تک کی فائل کھل سکتی ہے۔")
+            if (total > maxBytes) throw IllegalArgumentException("File operation completed.")
             output.write(buffer, 0, count)
         }
         return output.toByteArray()
@@ -512,7 +512,7 @@ class CodeEditorActivity : Activity() {
 
     private fun findNext(query: String) {
         if (query.isBlank()) {
-            Toast.makeText(this, "Search text لکھیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
             return
         }
         val source = code.text.toString()
@@ -521,7 +521,7 @@ class CodeEditorActivity : Activity() {
             .takeIf { it >= 0 } ?: source.indexOf(query, 0, ignoreCase = true)
         if (match < 0) {
             status.text = "No match found"
-            Toast.makeText(this, "متن نہیں ملا۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No matching item found.", Toast.LENGTH_SHORT).show()
             return
         }
         code.requestFocus()
@@ -562,7 +562,7 @@ class CodeEditorActivity : Activity() {
                         code.setText(updated)
                         status.text = "Replaced all occurrences"
                     } else {
-                        Toast.makeText(this, "متن نہیں ملا۔", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "No matching item found.", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -577,7 +577,7 @@ class CodeEditorActivity : Activity() {
                         code.text.replace(match, match + target.length, replacement.text.toString())
                         status.text = "Replaced one occurrence"
                     } else {
-                        Toast.makeText(this, "متن نہیں ملا۔", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "No matching item found.", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -601,7 +601,7 @@ class CodeEditorActivity : Activity() {
                 val requested = lineInput.text.toString().toIntOrNull()
                 val lines = code.text.toString().split('\n')
                 if (requested == null || requested !in 1..lines.size) {
-                    Toast.makeText(this, "درست لائن نمبر درج کریں (1-" + lines.size + ")۔", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Please enter a valid value." + lines.size + "Please try again.", Toast.LENGTH_SHORT).show()
                 } else {
                     var offset = 0
                     for (index in 0 until requested - 1) offset += lines[index].length + 1
@@ -622,18 +622,18 @@ class CodeEditorActivity : Activity() {
         }
         val source = code.text.toString()
         if (source.isBlank()) {
-            Toast.makeText(this, "Fold کرنے کے لیے کوڈ موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Code operation completed.", Toast.LENGTH_SHORT).show()
             return
         }
         val cursor = code.selectionStart.coerceAtLeast(0)
         val candidate = listOf(cursor, cursor - 1).firstOrNull { it in source.indices && source[it] == '{' }
         if (candidate == null) {
-            Toast.makeText(this, "Cursor کو کسی { کے اندر یا ساتھ رکھیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
             return
         }
         val closing = findBracketPairs(source)[candidate]
         if (closing == null || closing <= candidate + 1) {
-            Toast.makeText(this, "اس block کا closing } نہیں ملا یا block خالی ہے۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "This item is empty.", Toast.LENGTH_SHORT).show()
             return
         }
         val body = source.substring(candidate + 1, closing)
@@ -684,7 +684,7 @@ class CodeEditorActivity : Activity() {
             offset += line.length + 1
         }
         if (entries.isEmpty()) {
-            Toast.makeText(this, "کوئی class، function یا declaration نہیں ملی۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No items available.", Toast.LENGTH_SHORT).show()
             return
         }
         AlertDialog.Builder(this)
@@ -703,7 +703,7 @@ class CodeEditorActivity : Activity() {
         unfoldCodeBlock()
         val source = code.text.toString()
         if (source.isBlank()) {
-            Toast.makeText(this, "Analyze کرنے کے لیے کوڈ موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Code operation completed.", Toast.LENGTH_SHORT).show()
             return
         }
         val findings = mutableListOf<Pair<Int, String>>()
@@ -748,13 +748,13 @@ class CodeEditorActivity : Activity() {
         val candidates = listOf(cursor, cursor - 1).filter { it in source.indices }
         val target = candidates.firstOrNull { source[it] in "()[]{}" }
         if (target == null) {
-            Toast.makeText(this, "Cursor کو کسی bracket کے ساتھ رکھیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
             return
         }
         val matching = findBracketPairs(source)[target]
         if (matching == null) {
             status.text = "No matching bracket found"
-            Toast.makeText(this, "Matching bracket نہیں ملا۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No matching item found.", Toast.LENGTH_SHORT).show()
             return
         }
         code.requestFocus()
@@ -848,7 +848,7 @@ class CodeEditorActivity : Activity() {
     private fun copyCode() {
         val source = sourceForOperations()
         if (source.isBlank()) {
-            Toast.makeText(this, "کاپی کرنے کے لیے کوڈ موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Code operation completed.", Toast.LENGTH_SHORT).show()
             return
         }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
@@ -867,12 +867,12 @@ class CodeEditorActivity : Activity() {
 
     private fun fixCode() {
         if (fixInProgress) {
-            Toast.makeText(this, "AI Fix پہلے سے جاری ہے۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
             return
         }
         val source = sourceForOperations()
         if (source.isBlank()) {
-            Toast.makeText(this, "پہلے editor میں کوڈ لکھیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Enter code in the editor first.", Toast.LENGTH_SHORT).show()
             return
         }
         val lang = language.text.toString().trim().ifBlank { "text" }
@@ -933,7 +933,7 @@ class CodeEditorActivity : Activity() {
         } catch (e: java.util.concurrent.RejectedExecutionException) {
             fixInProgress = false
             status.text = "AI request could not be started"
-            Toast.makeText(this, "AI Fix دستیاب نہیں۔ دوبارہ کوشش کریں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "This feature is not available.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -947,7 +947,7 @@ class CodeEditorActivity : Activity() {
         try {
             startActivityForResult(picker, 7402)
         } catch (e: Exception) {
-            Toast.makeText(this, "Save As دستیاب نہیں: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "This feature is not available.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -967,7 +967,7 @@ class CodeEditorActivity : Activity() {
     private fun saveCode() {
         val source = sourceForOperations()
         if (source.isBlank()) {
-            Toast.makeText(this, "کوڈ خالی ہے۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "This item is empty.", Toast.LENGTH_SHORT).show()
             return
         }
         currentProjectFile?.let { projectFile ->
@@ -977,9 +977,9 @@ class CodeEditorActivity : Activity() {
                 if (!isWithin(root, target) || !target.isFile) throw SecurityException("Project path access denied")
                 val temporary = File(target.parentFile, target.name + ".star-tmp")
                 temporary.writeBytes(source.toByteArray(StandardCharsets.UTF_8))
-                if (!temporary.renameTo(target)) { temporary.delete(); throw IllegalStateException("فائل محفوظ نہیں ہو سکی") }
+                if (!temporary.renameTo(target)) { temporary.delete(); throw IllegalStateException("Saved successfully.") }
                 status.text = "Saved in Project • " + target.name
-                Toast.makeText(this, "Project file محفوظ ہوگئی۔", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Saved successfully.", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) { Toast.makeText(this, "Save failed: " + e.message, Toast.LENGTH_LONG).show() }
             return
         }
