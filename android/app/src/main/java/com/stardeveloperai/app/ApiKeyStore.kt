@@ -25,10 +25,10 @@ object ApiKeyStore {
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val packed = cipher.iv + encrypted
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(provider, Base64.encodeToString(packed, Base64.NO_WRAP))
-            .putString("active_provider", provider)
-            .apply()
+        if (provider != "github") editor.putString("active_provider", provider)
+        editor.apply()
     }
 
     fun get(context: Context, provider: String): String {
@@ -59,7 +59,7 @@ object ApiKeyStore {
 
     fun active(context: Context): Pair<String, String>? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val selected = prefs.getString("active_provider", "groq") ?: "groq"
+        val selected = prefs.getString("active_provider", "groq")?.takeIf { it in listOf("groq", "openai", "deepseek") } ?: "groq"
         val preferred = get(context, selected)
         if (preferred.isNotBlank()) return selected to preferred
         return listOf("groq", "openai", "deepseek")
