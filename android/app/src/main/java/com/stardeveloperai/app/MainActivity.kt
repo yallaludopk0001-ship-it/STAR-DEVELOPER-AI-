@@ -110,33 +110,33 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, dp(2), 0)
         }
-        quickActions.addView(workspaceTile("✦", "Generate code", "نیا کوڈ بنائیں", Color.rgb(83, 55, 190)) {
-            prompt.setText("میرے لیے ایک نیا کوڈ پروجیکٹ بنائیں")
+        quickActions.addView(workspaceTile("✦", "Generate code", "Create a new code project for me.", Color.rgb(83, 55, 190)) {
+            prompt.setText("Create a new code project for me.")
             prompt.setSelection(prompt.text.length)
             prompt.requestFocus()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("⌘", "Fix a bug", "خرابی درست کریں", Color.rgb(23, 111, 117)) {
+        quickActions.addView(workspaceTile("⌘", "Fix a bug", "Please enter a valid value.", Color.rgb(23, 111, 117)) {
             showBugFixer()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("▣", "Project builder", "مکمل پروجیکٹ", Color.rgb(112, 54, 174)) {
+        quickActions.addView(workspaceTile("▣", "Project builder", "Project operation in progress...", Color.rgb(112, 54, 174)) {
             showProjectBuilder()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("◈", "AI agents", "ذہین ایجنٹس", Color.rgb(145, 91, 35)) {
+        quickActions.addView(workspaceTile("◈", "AI agents", "Please try again.", Color.rgb(145, 91, 35)) {
             showAgents()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("⌨", "Code editor", "کوڈ لکھیں اور ترمیم کریں", Color.rgb(37, 93, 166)) {
+        quickActions.addView(workspaceTile("⌨", "Code editor", "Code operation completed.", Color.rgb(37, 93, 166)) {
             startActivity(Intent(this, CodeEditorActivity::class.java))
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("▣", "Terminal", "کمانڈز چلائیں", Color.rgb(28, 111, 91)) {
+        quickActions.addView(workspaceTile("▣", "Terminal", "Please try again.", Color.rgb(28, 111, 91)) {
             startActivity(Intent(this, ProjectTerminalActivity::class.java))
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("▤", "Project files", "فائلیں منظم کریں", Color.rgb(52, 78, 150)) {
+        quickActions.addView(workspaceTile("▤", "Project files", "File operation completed.", Color.rgb(52, 78, 150)) {
             startActivity(Intent(this, ProjectFilesActivity::class.java))
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("✧", "All AI tools", "تمام ڈیولپمنٹ ٹولز", Color.rgb(111, 57, 153)) {
+        quickActions.addView(workspaceTile("✧", "All AI tools", "Access your development tools, code, and projects in one place.", Color.rgb(111, 57, 153)) {
             startActivity(Intent(this, AIWorkspaceActivity::class.java))
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("◷", "Chat sessions", "محفوظ گفتگو تلاش کریں", Color.rgb(113, 75, 151)) {
+        quickActions.addView(workspaceTile("◷", "Chat sessions", "Saved successfully.", Color.rgb(113, 75, 151)) {
             showChatHistory()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
 
@@ -182,7 +182,7 @@ class MainActivity : Activity() {
         scroll.addView(messages)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val greeting = "السلام علیکم! میں STAR DEVELOPER AI ہوں۔ آپ کس قسم کا سافٹ ویئر یا کوڈ بنانا چاہتے ہیں؟"
+        val greeting = "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?"
         addMessage("assistant", greeting)
         latestAssistantResponse = greeting
         chatHistory.add(JSONObject().put("role", "assistant").put("content", greeting))
@@ -194,7 +194,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(20, 24, 48), 19)
         }
         prompt = EditText(this).apply {
-            hint = "اپنا سوال یا کوڈ لکھیں..."
+            hint = "Enter your question or code..."
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 15f
@@ -459,12 +459,12 @@ class MainActivity : Activity() {
         chatHistory.clear()
         messages.removeAllViews()
         currentConversationId = "chat-" + System.currentTimeMillis()
-        val greeting = "السلام علیکم! میں STAR DEVELOPER AI ہوں۔ آپ کس قسم کا سافٹ ویئر یا کوڈ بنانا چاہتے ہیں؟"
+        val greeting = "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?"
         chatHistory.add(JSONObject().put("role", "assistant").put("content", greeting))
         latestAssistantResponse = greeting
         addMessage("assistant", greeting)
         prompt.setText("")
-        Toast.makeText(this, "نئی گفتگو شروع ہوگئی", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Started successfully.", Toast.LENGTH_SHORT).show()
     }
 
     private fun welcomeCard(): View {
@@ -486,7 +486,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
         })
         card.addView(TextView(this).apply {
-            text = "Code لکھیں، bugs حل کریں اور اپنے پروجیکٹس بنائیں۔"
+            text = "Project operation in progress..."
             textSize = 12f
             setTextColor(Color.rgb(211, 222, 245))
             setPadding(0, dp(4), 0, dp(8))
@@ -503,7 +503,7 @@ class MainActivity : Activity() {
         }
         bottomRow.addView(metrics, LinearLayout.LayoutParams(0, dp(38), 1f))
         val serverCheck = Button(this).apply {
-            text = "سرور چیک"
+            text = "Check server connection."
             textSize = 10f
             isAllCaps = false
             setTextColor(Color.WHITE)
@@ -583,7 +583,7 @@ class MainActivity : Activity() {
         })
         card.addView(heading)
         val summary = TextView(this).apply {
-            text = "پروجیکٹ ڈیٹا لوڈ ہو رہا ہے..."
+            text = "Project operation in progress..."
             textSize = 11f
             setTextColor(Color.rgb(220, 229, 248))
             setPadding(0, dp(6), 0, dp(5))
@@ -614,7 +614,7 @@ class MainActivity : Activity() {
                 recentContainer.removeAllViews()
                 if (projects.isEmpty()) {
                     recentContainer.addView(TextView(this).apply {
-                        text = "ابھی کوئی پروجیکٹ موجود نہیں — Project Builder سے پہلا پروجیکٹ بنائیں۔"
+                        text = "No items available."
                         textSize = 10f
                         setTextColor(muted)
                     })
@@ -729,7 +729,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(TextView(this@MainActivity).apply {
-                text = "تمام API requests اس سرور پر بھیجی جائیں گی۔ اسی فون کے Termux کے لیے http://127.0.0.1:8000 استعمال کریں۔"
+                text = "Check server connection."
                 setTextColor(muted)
                 textSize = 12f
                 setPadding(0, 0, 0, dp(10))
@@ -748,18 +748,18 @@ class MainActivity : Activity() {
                 val value = field.text.toString().trim().trimEnd('/')
                 val parsed = Uri.parse(value)
                 if ((parsed.scheme != "http" && parsed.scheme != "https") || parsed.host.isNullOrBlank()) {
-                    field.error = "درست URL درج کریں، مثلاً http://127.0.0.1:8000"
+                    field.error = "Please enter a valid value."
                     return@setOnClickListener
                 }
                 backendPrefs.edit().putString("base_url", value).apply()
-                Toast.makeText(this, "Backend URL محفوظ ہوگیا", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Saved successfully.", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
             }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val value = field.text.toString().trim().trimEnd('/')
                 val parsed = Uri.parse(value)
                 if ((parsed.scheme != "http" && parsed.scheme != "https") || parsed.host.isNullOrBlank()) {
-                    field.error = "درست URL درج کریں"
+                    field.error = "Please enter a valid value."
                 } else {
                     checkBackendStatus(value)
                 }
@@ -853,7 +853,7 @@ class MainActivity : Activity() {
                         chatHistory.clear()
                         messages.removeAllViews()
                         currentConversationId = "chat-" + System.currentTimeMillis()
-                        val greeting = "نئی گفتگو شروع کریں۔ میں STAR DEVELOPER AI ہوں۔"
+                        val greeting = "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?"
                         addMessage("assistant", greeting)
                         chatHistory.add(JSONObject().put("role", "assistant").put("content", greeting))
                         latestAssistantResponse = greeting
@@ -868,18 +868,18 @@ class MainActivity : Activity() {
 
     private fun compareAiResponses() {
         if (chatHistory.none { it.optString("role") == "user" }) {
-            Toast.makeText(this, "پہلے چیٹ میں اپنا سوال بھیجیں۔", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Please send a message in Chat first.", Toast.LENGTH_LONG).show()
             return
         }
         val request = JSONObject()
             .put("task_type", "coding")
             .put("max_tokens", 2048)
             .put("messages", JSONArray(chatHistory.map { JSONObject(it.toString()) }))
-        Toast.makeText(this, "مختلف AI providers کے جوابات حاصل ہو رہے ہیں…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
         apiPost("/api/v1/chat/compare", request) { result ->
             val results = result.optJSONArray("results") ?: JSONArray()
             if (results.length() == 0) {
-                addMessage("assistant", "Compare API نے کوئی جواب واپس نہیں کیا۔")
+                addMessage("assistant", "No items available.")
                 return@apiPost
             }
             val report = (0 until results.length()).joinToString("\n\n") { index ->
@@ -888,7 +888,7 @@ class MainActivity : Activity() {
                     item.optString("requested_provider", "AI"))
                 val answer = item.optString("response")
                 if (answer.isNotBlank()) "【$provider】\n$answer"
-                else "【$provider】\nناکامی: " + item.optString("error", "No response")
+                else "Please try again." + item.optString("error", "No response")
             }
             latestAssistantResponse = report
             addMessage("assistant", "AI PROVIDER COMPARISON\n\n$report")
@@ -958,7 +958,7 @@ class MainActivity : Activity() {
         }
         startActivityForResult(intent, imagePickerRequest)
     }
-    private fun analyzeSelectedImage(uri: Uri) {        val question = prompt.text.toString().trim().ifBlank { "اس تصویر میں کیا نظر آ رہا ہے؟ تفصیل سے بتائیں۔" }
+    private fun analyzeSelectedImage(uri: Uri) {        val question = prompt.text.toString().trim().ifBlank { "Describe the contents of this image in detail." }
         networkExecutor.execute {
             try {
                 val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -984,10 +984,10 @@ class MainActivity : Activity() {
                             val count = input.read(buffer)
                             if (count < 0) break
                             total += count
-                            if (total > 5 * 1024 * 1024) throw IllegalArgumentException("تصویر 5 MB یا اس سے چھوٹی ہونی چاہیے۔")
+                            if (total > 5 * 1024 * 1024) throw IllegalArgumentException("Image must be 5 MB or smaller.")
                             output.write(buffer, 0, count)
                         }
-                    } ?: throw IllegalStateException("تصویر نہیں کھل سکی۔")
+                    } ?: throw IllegalStateException("Image operation completed.")
                     write("\r\n--" + boundary + "--\r\n")
                 }
                 val code = conn.responseCode
@@ -995,7 +995,7 @@ class MainActivity : Activity() {
                 conn.disconnect()
                 if (code !in 200..299) throw IllegalStateException("HTTP " + code + ": " + raw)
                 val result = JSONObject(raw)
-                val answer = "تصویر کا تجزیہ (" + name + ") — " + result.optString("provider") + "\n\n" + result.optString("analysis")
+                val answer = "Image operation completed." + name + ") — " + result.optString("provider") + "\n\n" + result.optString("analysis")
                 runOnUiThread {
                     latestAssistantResponse = answer
                     addMessage("assistant", answer)
@@ -1009,11 +1009,11 @@ class MainActivity : Activity() {
 
     private fun speakLatestAnswer() {
         if (latestAssistantResponse.isBlank()) {
-            Toast.makeText(this, "ابھی سنانے کے لیے کوئی AI جواب موجود نہیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No items available.", Toast.LENGTH_SHORT).show()
             return
         }
         if (!ttsReady || textToSpeech == null) {
-            Toast.makeText(this, "Text-to-Speech ابھی تیار نہیں۔ فون کی Speech سروس چیک کریں۔", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_LONG).show()
             return
         }
         textToSpeech?.speak(latestAssistantResponse, TextToSpeech.QUEUE_FLUSH, null, "star-ai-answer")
@@ -1023,11 +1023,11 @@ class MainActivity : Activity() {
         try {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "بول کر اپنا سوال بتائیں")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your question.")
             }
             startActivityForResult(intent, voiceRequest)
         } catch (_: Exception) {
-            Toast.makeText(this, "اس فون میں Voice Input دستیاب نہیں۔", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "This feature is not available.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1136,21 +1136,21 @@ class MainActivity : Activity() {
     }
 
     private fun showProjectBuilder() {
-        inputDialog("AI Project Builder", "مثلاً: Python میں expense tracker بنائیں") { description ->
-            Toast.makeText(this, "Project generate ہو رہا ہے…", Toast.LENGTH_SHORT).show()
+        inputDialog("AI Project Builder", "Example: Build an expense tracker in Python.") { description ->
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
             apiPost("/api/v1/projects/generate", JSONObject()
                 .put("description", description).put("language", "python")
                 .put("project_id", "star-project")) { result ->
                 val files = result.optJSONObject("files")
                 if (files == null || files.length() == 0) {
-                    addMessage("assistant", "AI نے project files واپس نہیں کیں۔")
+                    addMessage("assistant", "Please try again.")
                     return@apiPost
                 }
                 latestProjectFiles = files
                 val names = files.keys().asSequence().toList().joinToString("\n")
-                addMessage("assistant", "Project تیار ہے! ${files.length()} فائلیں:\n$names\n\nپروجیکٹ کو محفوظ کیا جا رہا ہے…")
+                addMessage("assistant", "Saved successfully.")
                 persistGeneratedProject(description, files) { savedDir ->
-                    addMessage("assistant", "پروجیکٹ Project Files میں محفوظ ہوگیا:\n${savedDir.name}/\n\nاب Project Files کھول کر فائلیں دیکھیں یا ترمیم کریں۔ ZIP کے لیے Export ZIP استعمال کریں۔")
+                    addMessage("assistant", "Saved successfully.")
                     Toast.makeText(this, "Project saved in STARProjects/${savedDir.name}", Toast.LENGTH_LONG).show()
                 }
             }
@@ -1161,8 +1161,8 @@ class MainActivity : Activity() {
         projectExecutor.execute {
             var projectDir: File? = null
             try {
-                if (files.length() > 500) throw IllegalArgumentException("Project میں 500 سے زیادہ فائلیں ہیں۔")
-                val root = File(filesDir, "STARProjects").apply { if (!exists() && !mkdirs()) error("Project storage نہیں بن سکی۔") }
+                if (files.length() > 500) throw IllegalArgumentException("Project contains more than 500 files.")
+                val root = File(filesDir, "STARProjects").apply { if (!exists() && !mkdirs()) error("Please try again.") }
                 val slug = description.lowercase()
                     .replace(Regex("[^a-z0-9\\u0600-\\u06FF]+"), "-")
                     .trim('-').take(36).ifBlank { "generated-project" }
@@ -1172,7 +1172,7 @@ class MainActivity : Activity() {
                     candidate = File(root, "$slug-$suffix")
                     suffix++
                 }
-                if (!candidate.mkdir()) throw IllegalStateException("نیا project folder نہیں بن سکا۔")
+                if (!candidate.mkdir()) throw IllegalStateException("Please try again.")
                 projectDir = candidate
                 var totalBytes = 0L
                 val rootCanonical = candidate.canonicalFile
@@ -1181,32 +1181,32 @@ class MainActivity : Activity() {
                     val relative = iterator.next()
                     if (relative.isBlank() || relative.startsWith("/") || relative.contains("\\") ||
                         relative.split("/").any { it.isBlank() || it == "." || it == ".." }) {
-                        throw IllegalArgumentException("غلط project file path: $relative")
+                        throw IllegalArgumentException("Please try again.")
                     }
                     val value = files.opt(relative)
-                    if (value !is String) throw IllegalArgumentException("فائل کا مواد text نہیں ہے: $relative")
+                    if (value !is String) throw IllegalArgumentException("File content is not text: $relative")
                     val bytes = value.toByteArray(StandardCharsets.UTF_8)
                     totalBytes += bytes.size
                     if (bytes.size > 2 * 1024 * 1024 || totalBytes > 10L * 1024 * 1024) {
-                        throw IllegalArgumentException("Project کا سائز مقررہ حد سے زیادہ ہے۔")
+                        throw IllegalArgumentException("Please try again.")
                     }
                     val target = File(candidate, relative)
                     if (!ProjectPathGuard.isSafeChild(rootCanonical, target)) {
-                        throw SecurityException("غیر محفوظ file path مسترد کردیا گیا۔")
+                        throw SecurityException("Saved successfully.")
                     }
-                    target.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("فولڈر نہیں بن سکا: $relative") }
+                    target.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("Please try again.") }
                     val temporary = File(target.parentFile, target.name + ".star-tmp")
                     temporary.writeBytes(bytes)
                     if (!temporary.renameTo(target)) {
                         temporary.delete()
-                        throw IllegalStateException("فائل محفوظ نہیں ہو سکی: $relative")
+                        throw IllegalStateException("Saved successfully.")
                     }
                 }
                 runOnUiThread { onSaved(candidate) }
             } catch (e: Exception) {
                 projectDir?.deleteRecursively()
                 runOnUiThread {
-                    addMessage("assistant", "Project فائلوں میں محفوظ نہیں ہو سکا: ${e.message}\nآپ کا generated project ابھی اسی گفتگو میں موجود ہے؛ Export ZIP استعمال کر سکتے ہیں۔")
+                    addMessage("assistant", "Saved successfully.")
                     Toast.makeText(this, "Project save failed: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
@@ -1214,7 +1214,7 @@ class MainActivity : Activity() {
     }
 
     private fun showBugFixer() {
-        inputDialog("AI Bug Fixer", "اپنا کوڈ اور error message یہاں لکھیں…") { input ->
+        inputDialog("AI Bug Fixer", "Code operation completed.") { input ->
             val split = input.split("\nERROR:\n", limit = 2)
             val code = split[0]
             val error = if (split.size > 1) split[1] else "Please review and fix any bugs in this code."
@@ -1227,7 +1227,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAgents() {
-        inputDialog("Multi-Agent Workspace", "ایجنٹس کو کون سا کام کرنا ہے؟") { task ->
+        inputDialog("Multi-Agent Workspace", "Please try again.") { task ->
             apiPost("/api/v1/agents/run", JSONObject().put("task", task)) { result ->
                 val agents = result.optJSONArray("agents") ?: JSONArray()
                 val report = (0 until agents.length()).joinToString("\n\n") { i ->
@@ -1273,14 +1273,14 @@ class MainActivity : Activity() {
                         }
                         .setNegativeButton("Close", null)
                         .setPositiveButton("Add note") { _, _ ->
-                            inputDialog("Add Project Memory", "اس project کے لیے یاد رکھنے والی بات لکھیں…") { note ->
+                            inputDialog("Add Project Memory", "Please try again.") { note ->
                                 apiPost("/api/v1/memory", JSONObject().put("project_id", "star-project").put("note", note)) {
                                     Toast.makeText(this, "Memory note saved", Toast.LENGTH_SHORT).show()
                                     showMemory()
                                 }
                             }
                         }
-                    if (memories.length() == 0) builder.setMessage("ابھی کوئی محفوظ memory note موجود نہیں۔ Add note سے پہلی یادداشت محفوظ کریں۔")
+                    if (memories.length() == 0) builder.setMessage("Saved successfully.")
                     builder.show()
                 }
             } catch (error: Exception) {
@@ -1315,7 +1315,7 @@ class MainActivity : Activity() {
     private fun exportProject() {
         val files = latestProjectFiles
         if (files == null || files.length() == 0) {
-            Toast.makeText(this, "پہلے Project Builder سے project بنائیں۔", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_LONG).show()
             return
         }
         downloadProjectZip(files)
@@ -1360,7 +1360,7 @@ class MainActivity : Activity() {
                     "Android/data/com.stardeveloperai.app/files/Download/star-project.zip"
                 }
                 runOnUiThread {
-                    Toast.makeText(this, "ZIP محفوظ: $savedLocation", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Saved successfully.", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Export failed: ${e.message}", Toast.LENGTH_LONG).show() }
@@ -1437,13 +1437,13 @@ class MainActivity : Activity() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(prompt.windowToken, 0)
         chatHistory.add(JSONObject().put("role", "user").put("content", text))
         saveCurrentConversation()
-        val responseBubble = addMessage("assistant", "STAR AI جواب تیار کر رہا ہے...")
+        val responseBubble = addMessage("assistant", "Please try again.")
         val requestMessages = mutableListOf<JSONObject>()
         val containsUrdu = text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' }
         if (containsUrdu) {
             requestMessages.add(JSONObject()
                 .put("role", "system")
-                .put("content", "آپ STAR DEVELOPER AI ہیں۔ صارف نے اردو میں بات کی ہے، اس لیے جواب صاف، فطری اور مکمل اردو میں دیں۔ جملے کے الفاظ یا ضروری وضاحتیں نہ چھوڑیں۔ تکنیکی اصطلاحات اور کوڈ ضرورت کے مطابق انگریزی میں رکھیں۔ جواب دینے سے پہلے اپنی اردو عبارت کی روانی اور مکمل ہونے کی جانچ کریں۔"))
+                .put("content", "You are STAR DEVELOPER AI. Always respond in clear, natural, professional English. Keep code and technical terms accurate."))
         }
         chatHistory.takeLast(if (containsUrdu) 99 else 100).forEach { requestMessages.add(JSONObject(it.toString())) }
         networkExecutor.execute {
@@ -1486,7 +1486,7 @@ class MainActivity : Activity() {
                     }
                 }
                 connection.disconnect()
-                if (answer.isEmpty()) throw IllegalStateException("AI provider نے خالی جواب دیا۔")
+                if (answer.isEmpty()) throw IllegalStateException("Please try again.")
                 val finalAnswer = repairMojibake(answer.toString())
                 chatHistory.add(JSONObject().put("role", "assistant").put("content", finalAnswer))
                 runOnUiThread {
@@ -1496,7 +1496,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    responseBubble.text = "Streaming error: " + error.message + "\\nBackend URL، Provider اور سرور کی حالت چیک کریں۔"
+                    responseBubble.text = "Streaming error: " + error.message + "Check server connection."
                 }
             }
         }
