@@ -31,12 +31,16 @@ For local MCP mode:
     export STAR_PROJECT_ROOT="$HOME/STAR-DEVELOPER-AI-"
     termux_agent/.venv/bin/python termux_agent/server.py
 
-For relay mode, configure the URL and device token in the Termux session without sharing them:
+For relay mode, create `~/.config/star-relay/env` once with these private values:
 
-    export STAR_PROJECT_ROOT="$HOME/STAR-DEVELOPER-AI-"
-    export STAR_REMOTE_AGENT_URL="https://YOUR-HTTPS-RELAY-HOST"
-    export REMOTE_AGENT_TOKEN="YOUR_DEVICE_TOKEN"
-    termux_agent/.venv/bin/python termux_agent/relay_client.py
+    STAR_RELAY_PROJECT_ROOT="$HOME/star-key/STAR-DEVELOPER-AI-"
+    STAR_REMOTE_AGENT_URL="https://YOUR-HTTPS-RELAY-HOST"
+    REMOTE_AGENT_TOKEN="YOUR_DEVICE_TOKEN"
+
+Then allow external apps once in Termux (`~/.termux/termux.properties`:
+`allow-external-apps=true`) and reload Termux settings. In STAR DEVELOPER AI,
+tap **CONNECT TERMUX**; the app starts `termux_agent/start_worker.sh` through
+Termux RUN_COMMAND. Keep the env file private and never commit it.
 
 Use `--once` to poll once and exit.
 
@@ -48,7 +52,7 @@ Use `--once` to poll once and exit.
 - Existing backend pytest suite.
 - Fixed Android Gradle task listing, unit tests, and debug APK assembly.
 
-No arbitrary shell command, file write, delete, or package installation is accepted. Test and Gradle actions require the person at the phone to type `YES` at the Termux prompt. All subprocess calls use argument arrays and `shell=False`.
+No arbitrary shell command, file write, delete, or package installation is accepted. The authenticated controller queues only allowlisted actions and the paired device authenticates with its separate device token. Gradle/test actions can run in the background without an interactive Termux prompt. All subprocess calls use argument arrays and `shell=False`.
 
 ## Current limitation
 
