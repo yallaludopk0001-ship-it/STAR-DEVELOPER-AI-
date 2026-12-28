@@ -27,7 +27,13 @@ object ApiKeyStore {
         val packed = cipher.iv + encrypted
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(provider, Base64.encodeToString(packed, Base64.NO_WRAP))
-        if (provider != "github") editor.putString("active_provider", provider)
+        if (provider != "github") {
+            val current = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString("active_provider", null)
+            if (current.isNullOrBlank() || get(context, current).isBlank()) {
+                editor.putString("active_provider", provider)
+            }
+        }
         editor.apply()
     }
 
@@ -54,18 +60,44 @@ object ApiKeyStore {
         editor.apply()
     }
 
-    fun hasAny(context: Context): Boolean =
-        listOf("groq", "openai", "deepseek").any { get(context, it).isNotBlank() }
+    private val aiProviders = listOf("groq", "openai", "deepseek")
+
+    fun savedProviders(context: Context): List<String> =
+        aiProviders.filter { get(context, it).isNotBlank() }
+
+    fun selectedProvider(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("active_provider", null)
+            ?.takeIf { it in aiProviders && get(context, it).isNotBlank() }
+
+    fun setActiveProvider(context: Context, provider: String): Boolean {
+        if (provider !in aiProviders || get(context, provider).isBlank()) return false
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("active_provider", provider).apply()
+        return true
+    }
+
+    fun hasAny(context: Context): Boolean = savedProviders(context).isNotEmpty()
 
     fun active(context: Context): Pair<String, String>? {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val selected = prefs.getString("active_provider", "groq")?.takeIf { it in listOf("groq", "openai", "deepseek") } ?: "groq"
-        val preferred = get(context, selected)
-        if (preferred.isNotBlank()) return selected to preferred
-        return listOf("groq", "openai", "deepseek")
-            .filter { it != selected }
-            .map { it to get(context, it) }
-            .firstOrNull { it.second.isNotBlank() }
+        val selected = selectedProvider(context) ?: return null
+        return selected to get(context, selected)
+    }
+
+    fun setModel(context: Context, provider: String, model: String) {
+        require(provider in aiProviders && model.isNotBlank())
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("model_$provider", model).apply()
+    }
+
+    fun model(context: Context, provider: String): String {
+        val defaults = mapOf(
+            "groq" to "openai/gpt-oss-120b",
+            "openai" to "gpt-4o-mini",
+            "deepseek" to "deepseek-chat"
+        )
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("model_$provider", defaults[provider]) ?: defaults[provider].orEmpty()
     }
 
     private fun getOrCreateKey(): SecretKey {
