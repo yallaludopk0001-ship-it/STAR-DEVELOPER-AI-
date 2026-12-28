@@ -726,6 +726,42 @@ class MainActivity : Activity() {
         return row
     }
 
+    private fun showApiKeySettings() {
+        val providers = arrayOf("Groq", "OpenAI", "DeepSeek")
+        val ids = arrayOf("groq", "openai", "deepseek")
+        AlertDialog.Builder(this)
+            .setTitle("Choose AI Provider")
+            .setItems(providers) { _, index ->
+                val keyField = EditText(this).apply {
+                    hint = "Paste your ${providers[index]} API key"
+                    setTextColor(Color.WHITE)
+                    setHintTextColor(muted)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    setSingleLine(true)
+                }
+                val existing = ApiKeyStore.get(this, ids[index])
+                if (existing.isNotBlank()) keyField.setText(existing)
+                AlertDialog.Builder(this)
+                    .setTitle(providers[index] + " API Key")
+                    .setMessage("Your key is encrypted on this device and sent only with AI requests to your configured backend.")
+                    .setView(keyField)
+                    .setNegativeButton("Cancel", null)
+                    .setNeutralButton("Remove") { _, _ ->
+                        ApiKeyStore.remove(this, ids[index])
+                        Toast.makeText(this, "API key removed", Toast.LENGTH_SHORT).show()
+                    }
+                    .setPositiveButton("Save") { _, _ ->
+                        val key = keyField.text.toString().trim()
+                        if (key.length < 12) {
+                            Toast.makeText(this, "Enter a valid API key", Toast.LENGTH_LONG).show()
+                        } else {
+                            ApiKeyStore.save(this, ids[index], key)
+                            Toast.makeText(this, "API key saved securely", Toast.LENGTH_SHORT).show()
+                        }
+                    }.show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
     private fun showBackendSettings() {
         val field = EditText(this).apply {
             hint = "http://127.0.0.1:8000"
@@ -747,6 +783,17 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, dp(10))
             })
             addView(field, LinearLayout.LayoutParams(-1, -2))
+            addView(Button(this@MainActivity).apply {
+                text = "Add / Update AI API Key"
+                isAllCaps = false
+                setOnClickListener { showApiKeySettings() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            addView(TextView(this@MainActivity).apply {
+                text = if (ApiKeyStore.hasAny(this@MainActivity)) "An AI provider key is saved on this device." else "No app API key saved yet."
+                setTextColor(muted)
+                textSize = 11f
+                setPadding(0, dp(8), 0, 0)
+            })
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Backend Settings")
