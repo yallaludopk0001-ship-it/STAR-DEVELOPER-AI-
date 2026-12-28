@@ -27,18 +27,18 @@ class AIWorkspaceActivity : Activity() {
     private data class Tool(val icon: String, val title: String, val subtitle: String, val group: String, val action: String, val tint: Int)
 
     private val tools = listOf(
-        Tool("✦", "Project Builder", "AI سے مکمل project بنائیں", "CREATE", "builder", Color.rgb(91, 61, 190)),
-        Tool("⌘", "Generate Code", "نیا code اور features", "CREATE", "chat", Color.rgb(38, 112, 145)),
-        Tool("⚒", "Bug Fixer", "Errors تلاش اور درست کریں", "CREATE", "bugfix", Color.rgb(35, 130, 104)),
-        Tool("⌨", "AI Code Editor", "Code لکھیں اور بہتر کریں", "DEVELOP", "editor", Color.rgb(76, 83, 176)),
-        Tool("▣", "File Manager", "Project files سنبھالیں", "DEVELOP", "files", Color.rgb(39, 119, 133)),
-        Tool(">_", "Project Terminal", "محفوظ project commands", "DEVELOP", "terminal", Color.rgb(35, 125, 88)),
-        Tool("◈", "AI Agents", "Planner، Engineer، Reviewer", "AI TOOLS", "agents", Color.rgb(143, 83, 174)),
-        Tool("✧", "Project Memory", "اہم project notes", "AI TOOLS", "memory", Color.rgb(157, 105, 48)),
-        Tool("▤", "File Analyzer", "Documents اور code کا تجزیہ", "AI TOOLS", "file", Color.rgb(42, 105, 160)),
-        Tool("▧", "Image Analyzer", "تصاویر کا AI تجزیہ", "AI TOOLS", "image", Color.rgb(145, 73, 111)),
-        Tool("◷", "Chat History", "پچھلی گفتگو دوبارہ کھولیں", "MANAGE", "history", Color.rgb(77, 100, 150)),
-        Tool("⇩", "Export Project", "Project کو ZIP میں محفوظ کریں", "MANAGE", "export", Color.rgb(52, 126, 105))
+        Tool("✦", "Project Builder", "Please try again.", "CREATE", "builder", Color.rgb(91, 61, 190)),
+        Tool("⌘", "Generate Code", "Please try again.", "CREATE", "chat", Color.rgb(38, 112, 145)),
+        Tool("⚒", "Bug Fixer", "Please enter a valid value.", "CREATE", "bugfix", Color.rgb(35, 130, 104)),
+        Tool("⌨", "AI Code Editor", "Please try again.", "DEVELOP", "editor", Color.rgb(76, 83, 176)),
+        Tool("▣", "File Manager", "Please try again.", "DEVELOP", "files", Color.rgb(39, 119, 133)),
+        Tool(">_", "Project Terminal", "Saved successfully.", "DEVELOP", "terminal", Color.rgb(35, 125, 88)),
+        Tool("◈", "AI Agents", "Please try again.", "AI TOOLS", "agents", Color.rgb(143, 83, 174)),
+        Tool("✧", "Project Memory", "Please try again.", "AI TOOLS", "memory", Color.rgb(157, 105, 48)),
+        Tool("▤", "File Analyzer", "Please try again.", "AI TOOLS", "file", Color.rgb(42, 105, 160)),
+        Tool("▧", "Image Analyzer", "Please try again.", "AI TOOLS", "image", Color.rgb(145, 73, 111)),
+        Tool("◷", "Chat History", "Conversation updated.", "MANAGE", "history", Color.rgb(77, 100, 150)),
+        Tool("⇩", "Export Project", "Saved successfully.", "MANAGE", "export", Color.rgb(52, 126, 105))
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,7 +94,7 @@ class AIWorkspaceActivity : Activity() {
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setPadding(0, dp(7), 0, dp(5))
         })
-        hero.addView(label("ایک جگہ سے اپنے AI tools، code اور projects تک رسائی حاصل کریں۔", 12f, Color.rgb(218, 225, 245), false))
+        hero.addView(label("Please try again.", 12f, Color.rgb(218, 225, 245), false))
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(15), 0, 0)
@@ -176,7 +176,7 @@ class AIWorkspaceActivity : Activity() {
         resultCount.text = if (term.isEmpty()) "${tools.size} AVAILABLE" else "${filtered.size} MATCHING"
         if (filtered.isEmpty()) {
             toolGrid.addView(TextView(this).apply {
-                text = "کوئی tool نہیں ملا۔ دوسرا لفظ تلاش کریں۔"
+                text = "No matching item found."
                 textSize = 13f
                 setTextColor(muted)
                 gravity = Gravity.CENTER
