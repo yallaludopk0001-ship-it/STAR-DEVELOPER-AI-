@@ -78,7 +78,7 @@ class ChatActivity : Activity() {
         brand.addView(label("STAR DEVELOPER AI", 15f, Color.WHITE, true))
         brand.addView(label("AI CHAT  •  BUILD / CODE / INNOVATE", 8f, muted, false))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(button("◷", Color.rgb(37, 43, 70), 42) { showSessions() })
+        header.addView(button("◷", Color.rgb(37, 43, 70), 42) { restoreLatestConversation() })
         header.addView(View(this), LinearLayout.LayoutParams(dp(7), 1))
         header.addView(button("＋", Color.rgb(48, 37, 83), 42) { newChat() })
         root.addView(header)
@@ -148,8 +148,7 @@ class ChatActivity : Activity() {
             composer.setText(it)
             composer.post { sendMessage() }
         }
-        if (intent.getBooleanExtra("open_sessions", false)) showSessions()
-        else if (intent.getStringExtra("initial_prompt").isNullOrBlank()) restoreLatestConversation()
+        if (intent.getStringExtra("initial_prompt").isNullOrBlank()) restoreLatestConversation()
     }
 
     private fun sendMessage() {
