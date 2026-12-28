@@ -27,6 +27,7 @@ object ApiKeyStore {
         val packed = cipher.iv + encrypted
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(provider, Base64.encodeToString(packed, Base64.NO_WRAP))
+            .putString("active_provider", provider)
             .apply()
     }
 
@@ -47,16 +48,25 @@ object ApiKeyStore {
     }
 
     fun remove(context: Context, provider: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(provider).apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit().remove(provider)
+        if (prefs.getString("active_provider", "groq") == provider) editor.remove("active_provider")
+        editor.apply()
     }
 
     fun hasAny(context: Context): Boolean =
         listOf("groq", "openai", "deepseek").any { get(context, it).isNotBlank() }
 
-    fun active(context: Context): Pair<String, String>? =
-        listOf("groq", "openai", "deepseek")
+    fun active(context: Context): Pair<String, String>? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val selected = prefs.getString("active_provider", "groq") ?: "groq"
+        val preferred = get(context, selected)
+        if (preferred.isNotBlank()) return selected to preferred
+        return listOf("groq", "openai", "deepseek")
+            .filter { it != selected }
             .map { it to get(context, it) }
             .firstOrNull { it.second.isNotBlank() }
+    }
 
     private fun getOrCreateKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
