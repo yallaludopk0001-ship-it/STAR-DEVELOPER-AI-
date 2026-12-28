@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .core.config import *
 from .ai_manager.model_slots import ModelSlotUpdate, ModelSlotRegistry
 from .workspace import list_conversations, get_conversation, save_conversation, delete_conversation, extract_document
+from .remote_agent import router as remote_agent_router
 
 class ChatMessage(BaseModel):
     role: str = Field(pattern="^(system|user|assistant)$")
@@ -75,6 +76,8 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url="/api/redoc",
 )
+
+app.include_router(remote_agent_router)
 
 app.add_middleware(
     CORSMiddleware,
