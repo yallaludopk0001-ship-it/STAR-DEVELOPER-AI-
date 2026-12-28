@@ -46,6 +46,7 @@ class ChatActivity : Activity() {
     private val history = mutableListOf<JSONObject>()
     private val executor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("star_backend_settings", Context.MODE_PRIVATE) }
+    private val chatPrefs by lazy { getSharedPreferences("star_local_chat_sessions", Context.MODE_PRIVATE) }
     private fun backendUrl() = prefs.getString("base_url", BuildConfig.BACKEND_BASE_URL)
         ?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: BuildConfig.BACKEND_BASE_URL
     private var conversationId = "chat-" + System.currentTimeMillis()
@@ -148,6 +149,7 @@ class ChatActivity : Activity() {
             composer.post { sendMessage() }
         }
         if (intent.getBooleanExtra("open_sessions", false)) showSessions()
+        else if (intent.getStringExtra("initial_prompt").isNullOrBlank()) restoreLatestConversation()
     }
 
     private fun sendMessage() {
@@ -376,6 +378,27 @@ class ChatActivity : Activity() {
         Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
     }
 
+    private fun localSessions(): JSONArray {
+        return try { JSONArray(chatPrefs.getString("sessions", "[]") ?: "[]") }
+        catch (_: Exception) { JSONArray() }
+    }
+
+    private fun saveLocalConversation(body: JSONObject) {
+        val sessions = localSessions()
+        val updated = JSONArray()
+        var replaced = false
+        for (i in 0 until sessions.length()) {
+            val item = sessions.optJSONObject(i) ?: continue
+            if (item.optString("id") == conversationId) {
+                updated.put(JSONObject(body.toString()).put("updated_at", System.currentTimeMillis()))
+                replaced = true
+            } else updated.put(item)
+        }
+        if (!replaced) updated.put(JSONObject(body.toString()).put("updated_at", System.currentTimeMillis()))
+        chatPrefs.edit().putString("sessions", updated.toString())
+            .putString("last_conversation_id", conversationId).commit()
+    }
+
     private fun saveConversation() {
         if (history.none { it.optString("role") == "user" }) return
         val messages = JSONArray()
@@ -383,6 +406,8 @@ class ChatActivity : Activity() {
         val title = history.firstOrNull { it.optString("role") == "user" }
             ?.optString("content")?.take(80) ?: "New conversation"
         val body = JSONObject().put("id", conversationId).put("title", title).put("messages", messages)
+        // Local storage is the primary source, so chat survives without Termux or a backend.
+        saveLocalConversation(body)
 
         val saveTask = Runnable {
             try {
@@ -394,192 +419,98 @@ class ChatActivity : Activity() {
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
                 conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
-                val code = conn.responseCode
+                conn.responseCode
                 conn.disconnect()
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            } catch (error: Exception) {
-                if (!isFinishing && !isDestroyed) runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "Saved successfully.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
+            } catch (_: Exception) { /* Local copy is already saved. */ }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            try {
-                executor.execute(saveTask)
-            } catch (_: RejectedExecutionException) {
-                // If the screen is closing, still persist the snapshot on a short-lived worker.
-                Thread(saveTask, "star-chat-save").start()
-            }
-        } else {
-            // A response worker saves synchronously before reporting completion to the UI.
-            saveTask.run()
-        }
+            try { executor.execute(saveTask) }
+            catch (_: RejectedExecutionException) { Thread(saveTask, "star-chat-save").start() }
+        } else saveTask.run()
+    }
+
+    private fun restoreLatestConversation() {
+        val id = chatPrefs.getString("last_conversation_id", null) ?: return
+        loadConversation(id)
     }
 
     private fun showSessions() {
         if (waitingForReply) {
-            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "A response is still being generated.", Toast.LENGTH_SHORT).show()
             return
         }
-        executor.execute {
-            try {
-                val conn = (URL(backendUrl() + "/api/v1/conversations").openConnection() as HttpURLConnection)
-                conn.connectTimeout = 10000
-                conn.readTimeout = 20000
-                val code = conn.responseCode
-                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                    .bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                conn.disconnect()
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val items = JSONObject(raw).optJSONArray("conversations") ?: JSONArray()
-                runOnUiThread {
-                    if (items.length() == 0) {
-                        AlertDialog.Builder(this).setTitle("Chat Sessions")
-                            .setMessage("Saved successfully.")
-                            .setPositiveButton("OK", null).show()
-                        return@runOnUiThread
-                    }
-                    val rows = (0 until items.length()).map { items.getJSONObject(it) }.toMutableList()
-                    var filtered = rows.toList()
-                    fun sessionLabel(item: JSONObject): String {
-                        val title = item.optString("title", "Conversation")
-                        val updated = item.optString("updated_at")
-                            .replace("T", " ").replace("Z", " UTC").take(19)
-                        return if (updated.isBlank()) title else "$title\n$updated"
-                    }
-                    val search = EditText(this).apply {
-                        hint = "Conversation updated."
-                        setTextColor(Color.WHITE)
-                        setHintTextColor(muted)
-                        setPadding(dp(12), dp(10), dp(12), dp(10))
-                        background = rounded(panel, 10)
-                    }
-                    val list = ListView(this)
-                    val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_2,
-                        android.R.id.text1, rows.map { sessionLabel(it) }.toMutableList())
-                    list.adapter = adapter
-                    fun refresh(query: String) {
-                        filtered = rows.filter { it.optString("title").contains(query, true) }
-                        adapter.clear()
-                        adapter.addAll(filtered.map { sessionLabel(it) })
-                        adapter.notifyDataSetChanged()
-                    }
-                    search.addTextChangedListener(object : android.text.TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refresh(s?.toString().orEmpty()) }
-                        override fun afterTextChanged(s: android.text.Editable?) {}
-                    })
-                    val content = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(16), dp(8), dp(16), 0)
-                        addView(search, LinearLayout.LayoutParams(-1, dp(48)))
-                        addView(label("Deleted successfully.", 11f, muted, false).apply {
-                            setPadding(dp(3), dp(8), dp(3), dp(5))
-                        })
-                        addView(list, LinearLayout.LayoutParams(-1, dp(360)))
-                    }
-                    val dialog = AlertDialog.Builder(this).setTitle("Your Chat Sessions")
-                        .setView(content).setNegativeButton("Close", null).create()
-                    list.setOnItemClickListener { _, _, position, _ ->
-                        filtered.getOrNull(position)?.let { loadConversation(it.optString("id")) }
-                        dialog.dismiss()
-                    }
-                    list.setOnItemLongClickListener { _, _, position, _ ->
-                        val selected = filtered.getOrNull(position)
-                        if (selected != null) {
-                            AlertDialog.Builder(this)
-                                .setTitle("Delete conversation?")
-                                .setMessage("Deleted successfully.")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Delete") { _, _ ->
-                                    deleteConversation(selected.optString("id")) {
-                                        rows.remove(selected)
-                                        refresh(search.text.toString())
-                                    }
-                                }
-                                .show()
-                        }
-                        true
-                    }
-                    dialog.show()
-                }
-            } catch (error: Exception) {
-                runOnUiThread { Toast.makeText(this, "Please try again.", Toast.LENGTH_LONG).show() }
-            }
+        val rows = (0 until localSessions().length()).mapNotNull { localSessions().optJSONObject(it) }
+            .sortedByDescending { it.optLong("updated_at") }
+        if (rows.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Chat Sessions")
+                .setMessage("No saved conversations yet.").setPositiveButton("OK", null).show()
+            return
         }
+        val labels = rows.map { it.optString("title", "Conversation") }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Your Chat Sessions")
+            .setItems(labels) { _, which -> loadConversation(rows[which].optString("id")) }
+            .setNegativeButton("Close", null).show()
     }
 
     private fun deleteConversation(id: String, onDeleted: () -> Unit) {
+        val sessions = localSessions()
+        val remaining = JSONArray()
+        for (i in 0 until sessions.length()) {
+            val item = sessions.optJSONObject(i) ?: continue
+            if (item.optString("id") != id) remaining.put(item)
+        }
+        chatPrefs.edit().putString("sessions", remaining.toString())
+            .remove("last_conversation_id").apply()
+        onDeleted()
         executor.execute {
             try {
                 val conn = (URL(backendUrl() + "/api/v1/conversations/" + android.net.Uri.encode(id))
                     .openConnection() as HttpURLConnection).apply {
                     requestMethod = "DELETE"
-                    connectTimeout = 10000
-                    readTimeout = 20000
+                    connectTimeout = 5000
+                    readTimeout = 5000
                 }
-                val code = conn.responseCode
+                conn.responseCode
                 conn.disconnect()
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        onDeleted()
-                        Toast.makeText(this, "Deleted successfully.", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "Deleted successfully.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
+            } catch (_: Exception) { }
         }
     }
 
     private fun loadConversation(id: String) {
-        executor.execute {
-            try {
-                val conn = (URL(backendUrl() + "/api/v1/conversations/" + android.net.Uri.encode(id))
-                    .openConnection() as HttpURLConnection)
-                val code = conn.responseCode
-                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                    .bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                conn.disconnect()
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val loaded = JSONObject(raw).optJSONArray("messages") ?: JSONArray()
-                runOnUiThread {
-                    history.clear()
-                    transcript.removeAllViews()
-                    for (i in 0 until loaded.length()) {
-                        val item = loaded.getJSONObject(i)
-                        val role = item.optString("role")
-                        val message = item.optString("content")
-                        if (role == "user" || role == "assistant") {
-                            history.add(JSONObject().put("role", role).put("content", message))
-                            addBubble(role, message)
-                        }
-                    }
-                    conversationId = id
-                    Toast.makeText(this, "Conversation updated.", Toast.LENGTH_SHORT).show()
-                }
-            } catch (error: Exception) {
-                runOnUiThread { Toast.makeText(this, "Conversation updated.", Toast.LENGTH_LONG).show() }
+        val item = (0 until localSessions().length()).mapNotNull { localSessions().optJSONObject(it) }
+            .firstOrNull { it.optString("id") == id }
+        if (item == null) {
+            Toast.makeText(this, "This conversation is not saved on this device.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val loaded = item.optJSONArray("messages") ?: JSONArray()
+        history.clear()
+        transcript.removeAllViews()
+        for (i in 0 until loaded.length()) {
+            val message = loaded.optJSONObject(i) ?: continue
+            val role = message.optString("role")
+            val content = message.optString("content")
+            if (role == "user" || role == "assistant") {
+                history.add(JSONObject().put("role", role).put("content", content))
+                addBubble(role, content)
             }
         }
+        conversationId = id
+        chatPrefs.edit().putString("last_conversation_id", id).apply()
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        Toast.makeText(this, "Conversation restored.", Toast.LENGTH_SHORT).show()
     }
 
     private fun newChat() {
         if (waitingForReply) {
-            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "A response is still being generated.", Toast.LENGTH_SHORT).show()
             return
         }
         saveConversation()
         history.clear()
         transcript.removeAllViews()
         conversationId = "chat-" + System.currentTimeMillis()
+        chatPrefs.edit().putString("last_conversation_id", conversationId).apply()
         addBubble("assistant", "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?")
         composer.setText("")
     }
