@@ -136,7 +136,7 @@ class ChatActivity : Activity() {
             topMargin = dp(9)
             bottomMargin = dp(3)
         })
-        root.addView(label("Responses are saved in Sessions automatically", 9f, muted, false).apply {
+        root.addView(label("Chats are saved on this device automatically", 9f, muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(5), 0, 0)
         })
@@ -148,7 +148,9 @@ class ChatActivity : Activity() {
             composer.setText(it)
             composer.post { sendMessage() }
         }
-        if (intent.getStringExtra("initial_prompt").isNullOrBlank()) restoreLatestConversation()
+        if (intent.getStringExtra("initial_prompt").isNullOrBlank()) {
+            if (!restoreLatestConversation()) saveConversation()
+        }
     }
 
     private fun sendMessage() {
@@ -399,11 +401,10 @@ class ChatActivity : Activity() {
     }
 
     private fun saveConversation() {
-        if (history.none { it.optString("role") == "user" }) return
         val messages = JSONArray()
         history.takeLast(100).forEach { messages.put(JSONObject(it.toString())) }
         val title = history.firstOrNull { it.optString("role") == "user" }
-            ?.optString("content")?.take(80) ?: "New conversation"
+            ?.optString("content")?.take(80)?.ifBlank { "New conversation" } ?: "New conversation"
         val body = JSONObject().put("id", conversationId).put("title", title).put("messages", messages)
         // Local storage is the primary source, so chat survives without Termux or a backend.
         saveLocalConversation(body)
@@ -428,9 +429,9 @@ class ChatActivity : Activity() {
         } else saveTask.run()
     }
 
-    private fun restoreLatestConversation() {
-        val id = chatPrefs.getString("last_conversation_id", null) ?: return
-        loadConversation(id)
+    private fun restoreLatestConversation(): Boolean {
+        val id = chatPrefs.getString("last_conversation_id", null) ?: return false
+        return loadConversation(id)
     }
 
     private fun showSessions() {
@@ -613,12 +614,12 @@ class ChatActivity : Activity() {
         }
     }
 
-    private fun loadConversation(id: String) {
+    private fun loadConversation(id: String): Boolean {
         val item = (0 until localSessions().length()).mapNotNull { localSessions().optJSONObject(it) }
             .firstOrNull { it.optString("id") == id }
         if (item == null) {
-            Toast.makeText(this, "This conversation is not saved on this device.", Toast.LENGTH_LONG).show()
-            return
+            chatPrefs.edit().remove("last_conversation_id").apply()
+            return false
         }
         val loaded = item.optJSONArray("messages") ?: JSONArray()
         history.clear()
@@ -636,6 +637,7 @@ class ChatActivity : Activity() {
         chatPrefs.edit().putString("last_conversation_id", id).apply()
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         Toast.makeText(this, "Conversation restored.", Toast.LENGTH_SHORT).show()
+        return true
     }
 
     private fun newChat() {
@@ -650,6 +652,7 @@ class ChatActivity : Activity() {
         chatPrefs.edit().putString("last_conversation_id", conversationId).apply()
         addBubble("assistant", "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?")
         composer.setText("")
+        saveConversation()
     }
 
     private fun startVoiceInput() {
