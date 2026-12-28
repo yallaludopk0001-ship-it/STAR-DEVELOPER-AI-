@@ -141,7 +141,7 @@ class MainActivity : Activity() {
         quickActions.addView(workspaceTile("⌨", "Code editor", "Code operation completed.", Color.rgb(37, 93, 166)) {
             startActivity(Intent(this, CodeEditorActivity::class.java))
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("▣", "Terminal", "Please try again.", Color.rgb(28, 111, 91)) {
+        quickActions.addView(workspaceTile("▣", "Terminal", "Open the project terminal.", Color.rgb(28, 111, 91)) {
             startActivity(Intent(this, ProjectTerminalActivity::class.java))
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
         quickActions.addView(workspaceTile("▤", "Project files", "File operation completed.", Color.rgb(52, 78, 150)) {
@@ -149,6 +149,9 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
         quickActions.addView(workspaceTile("✧", "All AI tools", "Access your development tools, code, and projects in one place.", Color.rgb(111, 57, 153)) {
             startActivity(Intent(this, AIWorkspaceActivity::class.java))
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("⚙", "Dev environment", "Device workspace and GitHub projects.", Color.rgb(57, 91, 139)) {
+            startActivity(Intent(this, DevEnvironmentActivity::class.java))
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
         quickActions.addView(workspaceTile("◷", "Chat sessions", "Saved successfully.", Color.rgb(113, 75, 151)) {
             showChatHistory()
