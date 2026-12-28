@@ -882,6 +882,10 @@ class MainActivity : Activity() {
                 val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection).apply {
                     requestMethod = "PUT"; connectTimeout = 10000; readTimeout = 20000; doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    ApiKeyStore.active(this@MainActivity)?.let { (provider, key) ->
+                        setRequestProperty("X-STAR-Provider", provider)
+                        setRequestProperty("X-STAR-API-Key", key)
+                    }
                 }
                 conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
                 conn.responseCode
