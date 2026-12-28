@@ -1335,7 +1335,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(222, 230, 245))
             setPadding(dp(16), dp(12), dp(16), dp(12))
             typeface = Typeface.MONOSPACE
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         val scrollView = ScrollView(this).apply {
             addView(body)
