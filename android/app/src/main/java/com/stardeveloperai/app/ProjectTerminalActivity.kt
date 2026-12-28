@@ -44,6 +44,12 @@ class ProjectTerminalActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
+        root.addView(Button(this).apply {
+            text = "CONNECT TERMUX"
+            setTextColor(Color.WHITE)
+            setBackground(rounded(Color.rgb(38, 91, 145), 11))
+            setOnClickListener { TermuxBridge.startWorker(this@ProjectTerminalActivity) }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
         root.addView(TextView(this).apply {
             text = "Saved successfully."
             textSize = 11f
