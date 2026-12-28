@@ -89,9 +89,19 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(8), dp(14), dp(7))
         }
 
-        root.addView(header(), margin(bottom = 8))
-        root.addView(workspaceTabs(), margin(bottom = 10))
-        root.addView(welcomeCard(), margin(bottom = 10))
+        val pageContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val pageScroll = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+
+        pageContent.addView(header(), margin(bottom = 8))
+        pageContent.addView(workspaceTabs(), margin(bottom = 10))
+        pageContent.addView(welcomeCard(), margin(bottom = 10))
 
         val workspaceHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -104,7 +114,7 @@ class MainActivity : Activity() {
             letterSpacing = 0.7f
             setTextColor(Color.rgb(165, 133, 255))
         })
-        root.addView(workspaceHeading, margin(bottom = 7))
+        pageContent.addView(workspaceHeading, margin(bottom = 7))
 
         val quickActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -145,7 +155,7 @@ class MainActivity : Activity() {
             clipToPadding = false
             addView(quickActions)
         }
-        root.addView(quickScroll, margin(bottom = 10))
+        pageContent.addView(quickScroll, margin(bottom = 10))
 
         val chatHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -166,7 +176,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(17, 57, 54), 30)
             setPadding(dp(10), dp(6), dp(10), dp(6))
         })
-        root.addView(chatHeading)
+        pageContent.addView(chatHeading)
 
         scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -180,7 +190,9 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(10))
         }
         scroll.addView(messages)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        pageContent.addView(scroll, LinearLayout.LayoutParams(-1, dp(235)))
+        pageScroll.addView(pageContent, ScrollView.LayoutParams(-1, -2))
+        root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val greeting = "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?"
         addMessage("assistant", greeting)
