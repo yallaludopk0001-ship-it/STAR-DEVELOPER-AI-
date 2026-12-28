@@ -10,7 +10,7 @@ object TermuxBridge {
     fun startWorker(context: Context) {
         val command = "ROOT=\"\$HOME/star-key/STAR-DEVELOPER-AI-\"; " +
             "[ -d \"$ROOT/termux_agent\" ] || ROOT=\"\$HOME/STAR-DEVELOPER-AI-\"; " +
-            "exec \"$ROOT/termux_agent/start_worker.sh\""
+            "exec /data/data/com.termux/files/usr/bin/bash \"$ROOT/termux_agent/start_worker.sh\""
         val intent = Intent("com.termux.RUN_COMMAND").apply {
             component = ComponentName("com.termux", "com.termux.app.RunCommandService")
             putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
