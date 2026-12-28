@@ -142,7 +142,7 @@ class DevEnvironmentActivity : Activity() {
         content.addView(section("Planned toolchain"), margin(bottom = 5))
         content.addView(info("Git and language runtimes", "Architecture-specific, checksum-verified packages installed on demand."), margin(bottom = 7))
         content.addView(info("Android build tools", "JDK, Gradle and Android SDK components. The app will check available storage and ask before large downloads."), margin(bottom = 7))
-        content.addView(info("Project workspace", "Private app storage, preserved across normal app updates. Export or GitHub sync will be added in a later phase."), margin(bottom = 7))
+        content.addView(info("Project workspace", "Private app storage, preserved across normal app updates. Public GitHub cloning is available above."), margin(bottom = 7))
 
         content.addView(TextView(this).apply {
             text = "Security: project operations will be confined to the app workspace. No root access or unrestricted AI-generated shell commands."
@@ -177,12 +177,12 @@ class DevEnvironmentActivity : Activity() {
             try {
                 val cloned = GitWorkspace.cloneRepository(workspacePath, name, url)
                 runOnUiThread {
-                    status.text = buildStatus() + "\\n\\nGitHub: clone complete\\nRepository: " + cloned.name
+                    status.text = buildStatus() + "\n\nGitHub: clone complete\nRepository: " + cloned.name
                     Toast.makeText(this, "Repository cloned successfully.", Toast.LENGTH_LONG).show()
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    status.text = buildStatus() + "\\n\\nGitHub clone failed: " + (error.message ?: "Unknown error")
+                    status.text = buildStatus() + "\n\nGitHub clone failed: " + (error.message ?: "Unknown error")
                     Toast.makeText(this, "Clone failed. Check the repository URL and connection.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -198,13 +198,13 @@ class DevEnvironmentActivity : Activity() {
         gitExecutor.execute {
             try {
                 val result = GitWorkspace.status(workspacePath, name)
-                val details = "Repository status\\nBranch: ${result.branch ?: "detached"}\\n" +
-                    "Clean: ${result.clean}\\nAdded: ${result.added}\\nChanged: ${result.changed}\\n" +
-                    "Removed: ${result.removed}\\nUntracked: ${result.untracked}"
-                runOnUiThread { status.text = buildStatus() + "\\n\\n" + details }
+                val details = "Repository status\nBranch: ${result.branch ?: "detached"}\n" +
+                    "Clean: ${result.clean}\nAdded: ${result.added}\nChanged: ${result.changed}\n" +
+                    "Removed: ${result.removed}\nUntracked: ${result.untracked}"
+                runOnUiThread { status.text = buildStatus() + "\n\n" + details }
             } catch (error: Exception) {
                 runOnUiThread {
-                    status.text = buildStatus() + "\\n\\nGit status unavailable: " + (error.message ?: "Unknown error")
+                    status.text = buildStatus() + "\n\nGit status unavailable: " + (error.message ?: "Unknown error")
                 }
             }
         }
