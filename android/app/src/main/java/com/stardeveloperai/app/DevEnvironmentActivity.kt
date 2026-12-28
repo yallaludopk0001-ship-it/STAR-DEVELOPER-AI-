@@ -11,6 +11,9 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.Toast
+import android.app.AlertDialog
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.Executors
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -88,9 +91,17 @@ class DevEnvironmentActivity : Activity() {
 
         content.addView(section("GitHub projects"), margin(bottom = 5))
         content.addView(info(
-            "Connect to public repositories",
-            "Paste an HTTPS GitHub repository URL and clone it into this app's private workspace. Private repositories and account sign-in will be added through a secure GitHub authorization flow."
+            "GitHub account connection",
+            "Connect with a fine-grained GitHub token. Use repository Contents: Read-only permission. The token is encrypted with Android Keystore and is never sent to STAR servers."
         ), margin(bottom = 9))
+        val connectButton = Button(this).apply {
+            text = if (ApiKeyStore.get(this@DevEnvironmentActivity, "github").isBlank()) "CONNECT GITHUB" else "GITHUB CONNECTED · MANAGE"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(39, 47, 78), 12)
+            setOnClickListener { showGitHubConnectionDialog() }
+        }
+        content.addView(connectButton, margin(bottom = 8))
 
         repositoryUrl = EditText(this).apply {
             hint = "https://github.com/owner/repository"
@@ -116,7 +127,7 @@ class DevEnvironmentActivity : Activity() {
         content.addView(repositoryName, margin(bottom = 8))
 
         val cloneButton = Button(this).apply {
-            text = "CLONE PUBLIC REPOSITORY"
+            text = "CLONE GITHUB REPOSITORY"
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = rounded(accentColor, 12)
@@ -165,6 +176,68 @@ class DevEnvironmentActivity : Activity() {
     }
 
 
+    private fun showGitHubConnectionDialog() {
+        val field = EditText(this).apply {
+            hint = "GitHub fine-grained access token"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(Color.BLACK)
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(field, LinearLayout.LayoutParams(-1, -2))
+            addView(TextView(this@DevEnvironmentActivity).apply {
+                text = "Create a fine-grained token for the required repositories with Contents: Read-only. Do not paste the token into chat."
+                textSize = 12f
+                setTextColor(Color.DKGRAY)
+            })
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Connect GitHub")
+            .setView(body)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Disconnect") { _, _ -> ApiKeyStore.remove(this, "github") }
+            .setPositiveButton("Verify & Save", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val token = field.text.toString().trim()
+                if (token.isBlank()) { field.error = "Enter a token"; return@setOnClickListener }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                gitExecutor.execute {
+                    try {
+                        val connection = (URL("https://api.github.com/user").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 15000
+                            readTimeout = 20000
+                            setRequestProperty("Authorization", "Bearer $token")
+                            setRequestProperty("Accept", "application/vnd.github+json")
+                            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                        }
+                        val code = connection.responseCode
+                        val raw = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                        connection.disconnect()
+                        if (code !in 200..299) throw IllegalStateException("GitHub rejected token (HTTP $code).")
+                        val login = org.json.JSONObject(raw).optString("login", "GitHub user")
+                        ApiKeyStore.save(this@DevEnvironmentActivity, "github", token)
+                        runOnUiThread {
+                            dialog.dismiss()
+                            status.text = buildStatus() + "\n\nGitHub connected: " + login
+                            Toast.makeText(this, "GitHub connected securely.", Toast.LENGTH_LONG).show()
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                            Toast.makeText(this, error.message ?: "GitHub verification failed.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun clonePublicRepository() {
         val url = repositoryUrl.text.toString().trim()
         val name = repositoryName.text.toString().trim()
@@ -175,7 +248,8 @@ class DevEnvironmentActivity : Activity() {
         status.text = "GitHub: cloning repository... Please keep the app open."
         gitExecutor.execute {
             try {
-                val cloned = GitWorkspace.cloneRepository(workspacePath, name, url)
+                val token = ApiKeyStore.get(this@DevEnvironmentActivity, "github").takeIf { it.isNotBlank() }
+                val cloned = GitWorkspace.cloneRepository(workspacePath, name, url, token)
                 runOnUiThread {
                     status.text = buildStatus() + "\n\nGitHub: clone complete\nRepository: " + cloned.name
                     Toast.makeText(this, "Repository cloned successfully.", Toast.LENGTH_LONG).show()
