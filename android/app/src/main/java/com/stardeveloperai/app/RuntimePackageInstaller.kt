@@ -72,32 +72,48 @@ internal object RuntimePackageInstaller {
     }
 
     private fun downloadArchive(spec: PackageSpec, destination: File) {
-        val connection = URL(spec.downloadUrl).openConnection() as HttpURLConnection
-        connection.connectTimeout = 20_000
-        connection.readTimeout = 60_000
-        connection.instanceFollowRedirects = false
-        try {
-            connection.connect()
-            check(connection.responseCode in 200..299) { "Runtime download failed: HTTP ${connection.responseCode}" }
-            val declared = connection.contentLengthLong
-            check(declared <= spec.maxDownloadBytes) { "Runtime archive exceeds download limit" }
-            BufferedInputStream(connection.inputStream).use { input ->
-                FileOutputStream(destination).use { output ->
-                    val buffer = ByteArray(32 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        check(total <= spec.maxDownloadBytes) { "Runtime archive exceeds download limit" }
-                        output.write(buffer, 0, count)
-                    }
-                    output.fd.sync()
-                }
+        var currentUrl = URL(spec.downloadUrl)
+        repeat(6) { redirectCount ->
+            check(currentUrl.protocol.equals("https", ignoreCase = true)) {
+                "Runtime download redirect must remain HTTPS"
             }
-        } finally {
-            connection.disconnect()
+            val connection = currentUrl.openConnection() as HttpURLConnection
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 60_000
+            connection.instanceFollowRedirects = false
+            try {
+                connection.connect()
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    check(redirectCount < 5) { "Too many runtime download redirects" }
+                    val location = connection.getHeaderField("Location")
+                    check(!location.isNullOrBlank()) { "Runtime redirect has no destination" }
+                    currentUrl = URL(currentUrl, location)
+                    return@repeat
+                }
+                check(code in 200..299) { "Runtime download failed: HTTP $code" }
+                val declared = connection.contentLengthLong
+                check(declared <= spec.maxDownloadBytes) { "Runtime archive exceeds download limit" }
+                BufferedInputStream(connection.inputStream).use { input ->
+                    FileOutputStream(destination).use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            check(total <= spec.maxDownloadBytes) { "Runtime archive exceeds download limit" }
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
+                }
+                return
+            } finally {
+                connection.disconnect()
+            }
         }
+        error("Runtime download redirect limit reached")
     }
 
     private fun extractSafely(zipFile: File, destination: File, maxBytes: Long, maxEntries: Int) {
@@ -108,9 +124,10 @@ internal object RuntimePackageInstaller {
                 val entry = zip.nextEntry ?: break
                 entries++
                 check(entries <= maxEntries) { "Archive contains too many entries" }
+                check(entry.name.isNotBlank() && entry.name != ".") { "Archive contains an empty path" }
                 val output = File(destination, entry.name).canonicalFile
                 val root = destination.canonicalFile
-                check(output.path.startsWith(root.path + File.separator) || output == root) {
+                check(output != root && output.path.startsWith(root.path + File.separator)) {
                     "Archive contains an unsafe path"
                 }
                 if (entry.isDirectory) {
