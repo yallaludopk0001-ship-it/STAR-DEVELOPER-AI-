@@ -30,7 +30,7 @@ internal object GitWorkspace {
         require(uri.scheme.equals("https", ignoreCase = true)) {
             "Git remote must use HTTPS"
         }
-        require(!uri.userInfo.orEmpty().contains(":")) {
+        require(uri.userInfo == null) {
             "Do not place credentials inside the Git URL"
         }
         require(uri.host != null) { "Invalid Git remote URL" }
