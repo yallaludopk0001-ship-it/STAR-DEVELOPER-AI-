@@ -1510,8 +1510,12 @@ class MainActivity : Activity() {
         textToSpeech = null
         super.onDestroy()
     }
-    private fun rounded(color: Int, radius: Int): GradientDrawable =
-        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun rounded(color: Int, radius: Int, strokeColor: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            strokeColor?.let { setStroke(dp(1), it) }
+        }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun margin(top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams =
