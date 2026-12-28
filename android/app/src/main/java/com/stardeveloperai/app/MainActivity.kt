@@ -191,7 +191,7 @@ class MainActivity : Activity() {
         }
         scroll.addView(messages)
         pageContent.addView(scroll, LinearLayout.LayoutParams(-1, dp(235)))
-        pageScroll.addView(pageContent, ScrollView.LayoutParams(-1, -2))
+        pageScroll.addView(pageContent)
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val greeting = "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?"
