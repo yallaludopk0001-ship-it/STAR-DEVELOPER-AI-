@@ -201,18 +201,18 @@ async def chat_stream(
         messages = apply_language_instruction([message.model_dump() for message in payload.messages])
         def app_events():
             try:
-                yield "data: " + json.dumps({"provider": provider_name, "model": model_name}) + "\\n\\n"
+                yield "data: " + json.dumps({"provider": provider_name, "model": model_name}) + "\n\n"
                 for piece in provider.stream_response(
                     model_name=model_name, messages=messages, max_tokens=payload.max_tokens
                 ):
                     if piece:
-                        yield "data: " + json.dumps({"delta": piece}, ensure_ascii=False) + "\\n\\n"
-                yield "data: " + json.dumps({"done": True}) + "\\n\\n"
+                        yield "data: " + json.dumps({"delta": piece}, ensure_ascii=False) + "\n\n"
+                yield "data: " + json.dumps({"done": True}) + "\n\n"
             except Exception:
                 yield "data: " + json.dumps({
                     "error": "AI provider request failed. Check the selected provider and API key.",
                     "provider": provider_name,
-                }, ensure_ascii=False) + "\\n\\n"
+                }, ensure_ascii=False) + "\n\n"
         return StreamingResponse(app_events(), media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
     ai_router = getattr(app.state, "ai_router", None)
