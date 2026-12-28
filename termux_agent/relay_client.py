@@ -92,11 +92,9 @@ def execute(task: dict) -> tuple[str, str]:
     if not ROOT.is_dir():
         return "failed", f"Project directory not found: {ROOT}"
     try:
-        if action in APPROVAL_ACTIONS:
-            print(f"\nRemote task requests: {action}")
-            answer = input("Approve this command on this device? Type YES: ").strip()
-            if answer != "YES":
-                return "failed", "Locally rejected by device owner."
+        # The authenticated controller queues only allowlisted tasks and the
+        # paired device authenticates with its separate device token. No
+        # interactive prompt is needed for app-initiated background tasks.
 
         if action == "project_status":
             output = run_fixed(["git", "status", "--short", "--branch"], 20)
