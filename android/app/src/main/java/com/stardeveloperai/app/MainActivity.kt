@@ -1286,16 +1286,51 @@ class MainActivity : Activity() {
     }
 
     private fun showAgents() {
-        inputDialog("Multi-Agent Workspace", "Please try again.") { task ->
-            apiPost("/api/v1/agents/run", JSONObject().put("task", task)) { result ->
+        inputDialog("Multi-Agent Workspace", "Describe the feature, bug, or project task...") { task ->
+            val context = buildAgentProjectContext()
+            apiPost("/api/v1/agents/run", JSONObject()
+                .put("task", task)
+                .put("project_context", context)) { result ->
                 val agents = result.optJSONArray("agents") ?: JSONArray()
                 val report = (0 until agents.length()).joinToString("\n\n") { i ->
                     val item = agents.getJSONObject(i)
-                    "【${item.optString("role")}】\n${item.optString("result")}"
+                    val role = item.optString("role").replaceFirstChar { it.uppercase() }
+                    val provider = item.optString("provider", "AI")
+                    "【$role · $provider】\n${item.optString("result")}"
                 }
                 latestAssistantResponse = report
-                addMessage("assistant", report)            }
-        }    }
+                addMessage("assistant", report)
+                saveCurrentConversation()
+            }
+        }
+    }
+
+    private fun buildAgentProjectContext(): String {
+        val context = StringBuilder()
+        context.appendLine("Recent conversation:")
+        chatHistory.takeLast(8).forEach { message ->
+            val role = message.optString("role")
+            val content = message.optString("content").take(1400)
+            if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                context.appendLine("$role: $content")
+            }
+        }
+        val files = latestProjectFiles
+        if (files != null && files.length() > 0) {
+            context.appendLine("\nGenerated project files (path and current content):")
+            var remaining = 8500
+            val names = files.keys().asSequence().take(12).toList()
+            for (name in names) {
+                if (remaining <= 0) break
+                val content = files.optString(name)
+                val snippet = content.take(minOf(content.length, remaining, 1800))
+                context.appendLine("\n--- $name ---")
+                context.appendLine(snippet)
+                remaining -= snippet.length
+            }
+        }
+        return context.toString().take(12000)
+    }
 
     private fun showMemory() {
         networkExecutor.execute {
