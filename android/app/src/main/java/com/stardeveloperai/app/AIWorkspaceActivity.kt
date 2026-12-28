@@ -38,7 +38,8 @@ class AIWorkspaceActivity : Activity() {
         Tool("▤", "File Analyzer", "Please try again.", "AI TOOLS", "file", Color.rgb(42, 105, 160)),
         Tool("▧", "Image Analyzer", "Please try again.", "AI TOOLS", "image", Color.rgb(145, 73, 111)),
         Tool("◷", "Chat History", "Conversation updated.", "MANAGE", "history", Color.rgb(77, 100, 150)),
-        Tool("⇩", "Export Project", "Saved successfully.", "MANAGE", "export", Color.rgb(52, 126, 105))
+        Tool("⇩", "Export Project", "Saved successfully.", "MANAGE", "export", Color.rgb(52, 126, 105)),
+        Tool("⚙", "Development Environment", "Device status, workspace and GitHub projects.", "DEVELOP", "dev_environment", Color.rgb(57, 91, 139))
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -262,6 +263,7 @@ class AIWorkspaceActivity : Activity() {
             "editor" -> startActivity(Intent(this, CodeEditorActivity::class.java))
             "files" -> startActivity(Intent(this, ProjectFilesActivity::class.java))
             "terminal" -> startActivity(Intent(this, ProjectTerminalActivity::class.java))
+            "dev_environment" -> startActivity(Intent(this, DevEnvironmentActivity::class.java))
             else -> startActivity(Intent(this, MainActivity::class.java).putExtra("workspace_action", action))
         }
     }
