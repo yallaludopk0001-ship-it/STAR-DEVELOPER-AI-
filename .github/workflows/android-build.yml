@@ -71,7 +71,9 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: gradle --no-daemon assembleDebug --stacktrace
+        run: |
+          echo "Building STAR DEVELOPER AI from ${GITHUB_SHA}"
+          gradle --no-daemon assembleDebug --stacktrace
 
       - name: Verify APK package, archive, alignment and signature
         shell: bash
