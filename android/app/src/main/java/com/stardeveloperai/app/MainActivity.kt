@@ -55,6 +55,7 @@ class MainActivity : Activity() {
             ?.takeIf { it.isNotBlank() } ?: BuildConfig.BACKEND_BASE_URL
     private val chatHistory = mutableListOf<JSONObject>()
     private var latestProjectFiles: JSONObject? = null
+    private var latestProjectDirectory: File? = null
     private var currentConversationId = "chat-" + System.currentTimeMillis()
     private val filePickerRequest = 7301
     private val voiceRequest = 7302
@@ -1209,7 +1210,8 @@ class MainActivity : Activity() {
                 val names = files.keys().asSequence().toList().joinToString("\n")
                 addMessage("assistant", "Saved successfully.")
                 persistGeneratedProject(description, files) { savedDir ->
-                    addMessage("assistant", "Saved successfully.")
+                    latestProjectDirectory = savedDir
+                    addMessage("assistant", "Project files saved. You can now ask AI agents to prepare changes for review.")
                     Toast.makeText(this, "Project saved in STARProjects/${savedDir.name}", Toast.LENGTH_LONG).show()
                 }
             }
@@ -1286,21 +1288,135 @@ class MainActivity : Activity() {
     }
 
     private fun showAgents() {
-        inputDialog("Multi-Agent Workspace", "Describe the feature, bug, or project task...") { task ->
-            val context = buildAgentProjectContext()
-            apiPost("/api/v1/agents/run", JSONObject()
+        val files = latestProjectFiles
+        if (files == null || files.length() == 0 || latestProjectDirectory?.isDirectory != true) {
+            Toast.makeText(this, "Generate a project first, then ask AI agents to modify it.", Toast.LENGTH_LONG).show()
+            return
+        }
+        inputDialog("AI Coding Agent", "Describe the feature or bug you want changed...") { task ->
+            Toast.makeText(this, "Preparing a reviewable code change...", Toast.LENGTH_SHORT).show()
+            apiPost("/api/v1/agents/changes/propose", JSONObject()
                 .put("task", task)
-                .put("project_context", context)) { result ->
-                val agents = result.optJSONArray("agents") ?: JSONArray()
-                val report = (0 until agents.length()).joinToString("\n\n") { i ->
-                    val item = agents.getJSONObject(i)
-                    val role = item.optString("role").replaceFirstChar { it.uppercase() }
-                    val provider = item.optString("provider", "AI")
-                    "【$role · $provider】\n${item.optString("result")}"
+                .put("files", JSONObject(files.toString()))) { result ->
+                val changes = result.optJSONArray("changes") ?: JSONArray()
+                if (changes.length() == 0) {
+                    Toast.makeText(this, "No code changes were proposed.", Toast.LENGTH_LONG).show()
+                    return@apiPost
                 }
-                latestAssistantResponse = report
-                addMessage("assistant", report)
-                saveCurrentConversation()
+                showProjectChangeReview(task, changes, result.optString("provider", "AI"))
+            }
+        }
+    }
+
+    private fun showProjectChangeReview(task: String, changes: JSONArray, provider: String) {
+        val preview = StringBuilder()
+        preview.append("Task: ").append(task).append("\\n")
+        preview.append("AI provider: ").append(provider).append("\\n")
+        preview.append("Files proposed: ").append(changes.length()).append("\\n\\n")
+        var remaining = 16000
+        for (index in 0 until changes.length()) {
+            val item = changes.optJSONObject(index) ?: continue
+            val path = item.optString("path")
+            val content = item.optString("content")
+            preview.append("FILE: ").append(path).append("\\n")
+            val reason = item.optString("reason")
+            if (reason.isNotBlank()) preview.append("WHY: ").append(reason).append("\\n")
+            preview.append("REPLACEMENT PREVIEW:\\n")
+            val snippet = content.take(minOf(content.length, 3000, remaining))
+            preview.append(snippet)
+            if (snippet.length < content.length) preview.append("\\n... preview truncated")
+            preview.append("\\n\\n")
+            remaining -= snippet.length
+            if (remaining <= 0) break
+        }
+        val body = TextView(this).apply {
+            text = preview.toString()
+            textSize = 12f
+            setTextColor(Color.rgb(222, 230, 245))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            typeface = Typeface.MONOSPACE
+            textIsSelectable = true
+        }
+        val scrollView = ScrollView(this).apply {
+            addView(body)
+            isFillViewport = false
+            layoutParams = LinearLayout.LayoutParams(-1, dp(440))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Review code changes")
+            .setView(scrollView)
+            .setNegativeButton("Reject", null)
+            .setPositiveButton("Approve & Apply") { _, _ -> applyApprovedProjectChanges(changes) }
+            .show()
+    }
+
+    private fun applyApprovedProjectChanges(changes: JSONArray) {
+        val projectDir = latestProjectDirectory
+        val files = latestProjectFiles
+        if (projectDir == null || files == null || !projectDir.isDirectory) {
+            Toast.makeText(this, "Project folder is no longer available. Generate or open the project again.", Toast.LENGTH_LONG).show()
+            return
+        }
+        projectExecutor.execute {
+            val root = projectDir.canonicalFile
+            val backups = mutableListOf<Pair<File, File>>()
+            val created = mutableListOf<File>()
+            val temporary = mutableListOf<File>()
+            try {
+                if (changes.length() !in 1..20) throw IllegalArgumentException("Invalid change count")
+                val targets = mutableSetOf<String>()
+                for (index in 0 until changes.length()) {
+                    val item = changes.getJSONObject(index)
+                    val relative = item.getString("path")
+                    val content = item.getString("content")
+                    if (relative.isBlank() || relative.startsWith("/") || relative.contains("\\\\") ||
+                        relative.split("/").any { it.isBlank() || it == "." || it == ".." }) {
+                        throw SecurityException("Unsafe file path: $relative")
+                    }
+                    if (!files.has(relative) || !targets.add(relative)) {
+                        throw IllegalArgumentException("Unknown or duplicate project file: $relative")
+                    }
+                    val target = File(root, relative)
+                    if (!ProjectPathGuard.isSafeChild(root, target) || !target.isFile) {
+                        throw SecurityException("Project file is missing or outside the project: $relative")
+                    }
+                    if (content.toByteArray(StandardCharsets.UTF_8).size > 2 * 1024 * 1024) {
+                        throw IllegalArgumentException("File is larger than 2 MB: $relative")
+                    }
+                }
+                for (index in 0 until changes.length()) {
+                    val item = changes.getJSONObject(index)
+                    val target = File(root, item.getString("path"))
+                    val temp = File(target.parentFile, target.name + ".star-new")
+                    val backup = File(target.parentFile, target.name + ".star-backup")
+                    if (temp.exists() || backup.exists()) throw IllegalStateException("Temporary file already exists: ${target.name}")
+                    temp.writeText(item.getString("content"), StandardCharsets.UTF_8)
+                    temporary.add(temp)
+                    if (!target.renameTo(backup)) throw IllegalStateException("Could not protect original file: ${target.name}")
+                    backups.add(target to backup)
+                    if (!temp.renameTo(target)) throw IllegalStateException("Could not replace file: ${target.name}")
+                    temporary.remove(temp)
+                    created.add(target)
+                }
+                for ((_, backup) in backups) backup.delete()
+                runOnUiThread {
+                    for (index in 0 until changes.length()) {
+                        val item = changes.getJSONObject(index)
+                        files.put(item.getString("path"), item.getString("content"))
+                    }
+                    addMessage("assistant", "Approved changes applied to ${changes.length()} project file(s). Review the files and run your project tests before release.")
+                    saveCurrentConversation()
+                    Toast.makeText(this, "Changes applied successfully.", Toast.LENGTH_LONG).show()
+                }
+            } catch (error: Exception) {
+                created.forEach { it.delete() }
+                backups.asReversed().forEach { (target, backup) ->
+                    if (backup.exists()) backup.renameTo(target)
+                }
+                temporary.forEach { it.delete() }
+                runOnUiThread {
+                    Toast.makeText(this, "Could not apply changes: ${error.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
