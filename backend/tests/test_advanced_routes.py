@@ -143,7 +143,7 @@ def test_validate_project_changes_rejects_empty_or_oversized_patch():
 
 def test_check_project_sources_passes_python_json_and_xml():
     results = advanced_routes.check_project_sources({
-        "main.py": "def add(a, b):\\n    return a + b\\n",
+        "main.py": "def add(a, b):\n    return a + b\n",
         "settings.json": '{"enabled": true}',
         "layout.xml": "<root><item /></root>",
     })
@@ -151,7 +151,7 @@ def test_check_project_sources_passes_python_json_and_xml():
 
 
 def test_check_project_sources_reports_python_syntax_error():
-    results = advanced_routes.check_project_sources({"broken.py": "def broken(:\\n pass"})
+    results = advanced_routes.check_project_sources({"broken.py": "def broken(:\n pass"})
     assert results[0]["status"] == "failed"
     assert "line" in results[0]["detail"]
 
