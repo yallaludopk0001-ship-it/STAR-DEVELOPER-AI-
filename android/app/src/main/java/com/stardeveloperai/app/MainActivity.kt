@@ -1511,7 +1511,7 @@ class MainActivity : Activity() {
             try {
                 val credentials = ApiKeyStore.active(this@MainActivity)
                 val direct = credentials != null
-                val provider = credentials?.first ?: ""
+                provider = credentials?.first ?: ""
                 val key = credentials?.second ?: ""
                 val endpoint = when (provider) {
                     "groq" -> "https://api.groq.com/openai/v1/chat/completions"
