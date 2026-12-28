@@ -743,7 +743,7 @@ class MainActivity : Activity() {
                 if (existing.isNotBlank()) keyField.setText(existing)
                 AlertDialog.Builder(this)
                     .setTitle(providers[index] + " API Key")
-                    .setMessage("Your key is encrypted on this device and sent only with AI requests to your configured backend.")
+                    .setMessage("Your key is encrypted on this device and sent only with AI requests. Use HTTPS for a remote backend; HTTP is safe only for localhost.")
                     .setView(keyField)
                     .setNegativeButton("Cancel", null)
                     .setNeutralButton("Remove") { _, _ ->
