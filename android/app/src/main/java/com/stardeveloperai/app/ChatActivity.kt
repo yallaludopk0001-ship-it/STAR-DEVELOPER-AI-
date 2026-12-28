@@ -198,12 +198,7 @@ class ChatActivity : Activity() {
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     if (direct) setRequestProperty("Authorization", "Bearer $key")
                 }
-                val model = when (provider) {
-                    "groq" -> "openai/gpt-oss-120b"
-                    "openai" -> "gpt-4o-mini"
-                    "deepseek" -> "deepseek-chat"
-                    else -> ""
-                }
+                val model = if (direct) ApiKeyStore.model(this@ChatActivity, provider) else ""
                 val request = if (direct) JSONObject().put("model", model).put("stream", true)
                     .put("max_tokens", 2048).put("messages", JSONArray(requestMessages))
                     else JSONObject().put("task_type", "coding").put("max_tokens", 2048)
