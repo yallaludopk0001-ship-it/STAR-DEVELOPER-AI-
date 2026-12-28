@@ -60,5 +60,7 @@ android {
 }
 
 dependencies {
+    // Pure-Java Git engine; runs inside the app without requiring Termux or a shell binary.
+    implementation("org.eclipse.jgit:org.eclipse.jgit:6.10.0.202406032230-r")
     testImplementation("junit:junit:4.13.2")
 }
