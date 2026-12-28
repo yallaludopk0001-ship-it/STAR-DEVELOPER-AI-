@@ -89,7 +89,8 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(8), dp(14), dp(7))
         }
 
-        root.addView(header(), margin(bottom = 9))
+        root.addView(header(), margin(bottom = 8))
+        root.addView(workspaceTabs(), margin(bottom = 10))
         root.addView(welcomeCard(), margin(bottom = 10))
 
         val workspaceHeading = LinearLayout(this).apply {
@@ -247,6 +248,47 @@ class MainActivity : Activity() {
                 "chat" -> prompt.requestFocus()
             }
             intent.removeExtra("workspace_action")
+        }
+    }
+
+    private fun workspaceTabs(): View {
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        fun tab(title: String, active: Boolean = false, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = title
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(if (active) Color.WHITE else Color.rgb(190, 198, 224))
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(dp(13), dp(10), dp(13), dp(10))
+                background = rounded(
+                    if (active) Color.rgb(103, 49, 220) else Color.rgb(19, 25, 48), 13,
+                    if (active) Color.rgb(157, 112, 255) else Color.rgb(39, 49, 79)
+                )
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+        tabs.addView(tab("✦  Chat", true) {
+            startActivity(Intent(this, ChatActivity::class.java))
+        })
+        tabs.addView(tab("⌨  Code") {
+            startActivity(Intent(this, CodeEditorActivity::class.java))
+        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+        tabs.addView(tab("◈  Playground") { compareAiResponses() },
+            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+        tabs.addView(tab("◉  Vision") { chooseImageToAnalyze() },
+            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+        tabs.addView(tab("▧  Files") { chooseFileToAnalyze() },
+            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+        return android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(tabs)
         }
     }
 
