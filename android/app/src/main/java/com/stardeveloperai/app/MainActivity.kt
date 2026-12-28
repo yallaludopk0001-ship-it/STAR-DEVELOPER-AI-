@@ -736,9 +736,12 @@ class MainActivity : Activity() {
     private fun showApiKeySettings() {
         val providers = arrayOf("Groq", "OpenAI", "DeepSeek")
         val ids = arrayOf("groq", "openai", "deepseek")
+        val labels = providers.indices.map { index ->
+            providers[index] + if (ApiKeyStore.get(this, ids[index]).isNotBlank()) "  •  Saved" else "  •  Not added"
+        }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Choose AI Provider")
-            .setItems(providers) { _, index ->
+            .setTitle("Manage AI Provider Keys")
+            .setItems(labels) { _, index ->
                 val keyField = EditText(this).apply {
                     hint = "Paste your ${providers[index]} API key"
                     setTextColor(Color.WHITE)
@@ -750,7 +753,7 @@ class MainActivity : Activity() {
                 if (existing.isNotBlank()) keyField.setText(existing)
                 AlertDialog.Builder(this)
                     .setTitle(providers[index] + " API Key")
-                    .setMessage("Your key is encrypted on this device and sent only with AI requests. Use HTTPS for a remote backend; HTTP is safe only for localhost.")
+                    .setMessage("The key is encrypted on this device. It is used only for requests sent to this provider.")
                     .setView(keyField)
                     .setNegativeButton("Cancel", null)
                     .setNeutralButton("Remove") { _, _ ->
@@ -766,7 +769,49 @@ class MainActivity : Activity() {
                             Toast.makeText(this, "API key saved securely", Toast.LENGTH_SHORT).show()
                         }
                     }.show()
-            }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Close", null).show()
+    }
+
+    private fun showActiveProviderSelector() {
+        val ids = ApiKeyStore.savedProviders(this)
+        if (ids.isEmpty()) {
+            Toast.makeText(this, "Add an AI API key first.", Toast.LENGTH_LONG).show()
+            showApiKeySettings()
+            return
+        }
+        val names = mapOf("groq" to "Groq", "openai" to "OpenAI", "deepseek" to "DeepSeek")
+        val current = ApiKeyStore.selectedProvider(this)
+        val labels = ids.map { (names[it] ?: it) + if (it == current) "  ✓ ACTIVE" else "" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Select Active AI Provider")
+            .setSingleChoiceItems(labels, ids.indexOf(current)) { dialog, which ->
+                val selected = ids[which]
+                ApiKeyStore.setActiveProvider(this, selected)
+                dialog.dismiss()
+                showModelSelector(selected)
+                Toast.makeText(this, (names[selected] ?: selected) + " is now active.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showModelSelector(provider: String) {
+        val models = when (provider) {
+            "openai" -> arrayOf("gpt-4o-mini", "gpt-4o")
+            "groq" -> arrayOf("openai/gpt-oss-120b", "llama-3.3-70b-versatile")
+            "deepseek" -> arrayOf("deepseek-chat", "deepseek-reasoner")
+            else -> return
+        }
+        val current = ApiKeyStore.model(this, provider)
+        AlertDialog.Builder(this)
+            .setTitle("Select ${provider.uppercase()} Model")
+            .setSingleChoiceItems(models, models.indexOf(current).coerceAtLeast(0)) { dialog, which ->
+                ApiKeyStore.setModel(this, provider, models[which])
+                dialog.dismiss()
+                Toast.makeText(this, "Model saved: " + models[which], Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun showBackendSettings() {
@@ -795,6 +840,18 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 setOnClickListener { showApiKeySettings() }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            addView(Button(this@MainActivity).apply {
+                text = "Select Active Provider / Model"
+                isAllCaps = false
+                setOnClickListener { showActiveProviderSelector() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+            addView(TextView(this@MainActivity).apply {
+                val active = ApiKeyStore.selectedProvider(this@MainActivity)
+                text = "Active AI: " + (active?.uppercase() ?: "Not selected")
+                setTextColor(Color.rgb(174, 151, 255))
+                textSize = 12f
+                setPadding(0, dp(8), 0, 0)
+            })
             addView(TextView(this@MainActivity).apply {
                 text = if (ApiKeyStore.hasAny(this@MainActivity)) "An AI provider key is saved on this device." else "No app API key saved yet."
                 setTextColor(muted)
