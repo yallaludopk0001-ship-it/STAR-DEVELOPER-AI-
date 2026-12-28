@@ -836,15 +836,20 @@ class MainActivity : Activity() {
             })
             addView(field, LinearLayout.LayoutParams(-1, -2))
             addView(Button(this@MainActivity).apply {
+                text = "SELECT AI PROVIDER / MODEL"
+                isAllCaps = false
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                background = rounded(accent, 12)
+                minHeight = dp(52)
+                setOnClickListener { showActiveProviderSelector() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            addView(Button(this@MainActivity).apply {
                 text = "Add / Update AI API Key"
                 isAllCaps = false
+                minHeight = dp(48)
                 setOnClickListener { showApiKeySettings() }
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-            addView(Button(this@MainActivity).apply {
-                text = "Select Active Provider / Model"
-                isAllCaps = false
-                setOnClickListener { showActiveProviderSelector() }
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             addView(TextView(this@MainActivity).apply {
                 val active = ApiKeyStore.selectedProvider(this@MainActivity)
                 text = "Active AI: " + (active?.uppercase() ?: "Not selected")
