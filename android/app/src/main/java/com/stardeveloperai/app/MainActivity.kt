@@ -1509,34 +1509,53 @@ class MainActivity : Activity() {
             val answer = StringBuilder()
             var provider = "AI"
             try {
-                val baseUrl = backendBaseUrl().removeSuffix("/")
-                val connection = (URL("$baseUrl/api/v1/chat/stream").openConnection() as HttpURLConnection).apply {
+                val credentials = ApiKeyStore.active(this@MainActivity)
+                val direct = credentials != null
+                val provider = credentials?.first ?: ""
+                val key = credentials?.second ?: ""
+                val endpoint = when (provider) {
+                    "groq" -> "https://api.groq.com/openai/v1/chat/completions"
+                    "openai" -> "https://api.openai.com/v1/chat/completions"
+                    "deepseek" -> "https://api.deepseek.com/chat/completions"
+                    else -> backendBaseUrl().removeSuffix("/") + "/api/v1/chat/stream"
+                }
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 15000
+                    connectTimeout = 20000
                     readTimeout = 180000
                     doOutput = true
                     setRequestProperty("Accept", "text/event-stream")
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    ApiKeyStore.active(this@MainActivity)?.let { (provider, key) ->
-                        setRequestProperty("X-STAR-Provider", provider)
-                        setRequestProperty("X-STAR-API-Key", key)
-                    }
+                    if (direct) setRequestProperty("Authorization", "Bearer $key")
                 }
-                val request = JSONObject().put("task_type", "coding").put("max_tokens", 2048)
-                    .put("messages", JSONArray(requestMessages))
+                val model = when (provider) {
+                    "groq" -> "openai/gpt-oss-120b"
+                    "openai" -> "gpt-4o-mini"
+                    "deepseek" -> "deepseek-chat"
+                    else -> ""
+                }
+                val request = if (direct) JSONObject().put("model", model).put("stream", true)
+                    .put("max_tokens", 2048).put("messages", JSONArray(requestMessages))
+                    else JSONObject().put("task_type", "coding").put("max_tokens", 2048)
+                        .put("messages", JSONArray(requestMessages))
                 connection.outputStream.use { it.write(request.toString().toByteArray(StandardCharsets.UTF_8)) }
                 val status = connection.responseCode
                 if (status !in 200..299) {
                     val errorBody = connection.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: ""
-                    throw IllegalStateException("Backend HTTP $status: $errorBody")
+                    throw IllegalStateException((if (direct) provider.uppercase() else "Backend") + " HTTP $status: $errorBody")
                 }
                 connection.inputStream.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
                     lines.forEach { line ->
                         if (line.startsWith("data:")) {
-                            val event = JSONObject(line.removePrefix("data:").trim())
-                            if (event.has("provider")) provider = event.optString("provider", "AI")
+                            val payload = line.removePrefix("data:").trim()
+                            if (payload == "[DONE]") return@forEach
+                            val event = JSONObject(payload)
+                            if (!direct && event.has("provider")) provider = event.optString("provider", "AI")
+                            else if (direct) provider = credentials?.first?.replaceFirstChar { it.uppercase() } ?: "AI"
                             if (event.has("error")) throw IllegalStateException(event.optString("error"))
-                            val delta = event.optString("delta", "")
+                            val delta = if (direct) event.optJSONArray("choices")?.optJSONObject(0)
+                                ?.optJSONObject("delta")?.optString("content", "") ?: ""
+                                else event.optString("delta", "")
                             if (delta.isNotEmpty()) {
                                 answer.append(delta)
                                 val visible = repairMojibake(answer.toString())
