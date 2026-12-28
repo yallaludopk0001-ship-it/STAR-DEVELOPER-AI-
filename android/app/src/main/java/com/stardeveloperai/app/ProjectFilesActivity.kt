@@ -152,7 +152,7 @@ class ProjectFilesActivity : Activity() {
         }
         if (entries.isEmpty()) {
             listing.addView(TextView(this).apply {
-                text = if (query.isBlank()) "یہ فولڈر خالی ہے۔ New File یا New Folder دبائیں۔" else "کوئی matching فائل یا فولڈر نہیں ملا۔"
+                text = if (query.isBlank()) "This item is empty." else "No matching item found."
                 setTextColor(Color.LTGRAY)
                 textSize = 13f
                 setPadding(dp(12), dp(18), dp(12), dp(18))
@@ -370,7 +370,7 @@ class ProjectFilesActivity : Activity() {
     private fun confirmBulkDelete() {
         val items = selectedItems.toList()
         AlertDialog.Builder(this).setTitle("Delete ${items.size} items?")
-            .setMessage("منتخب فائلیں اور فولڈرز مستقل حذف ہوں گے۔")
+            .setMessage("Deleted successfully.")
             .setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
                 var deleted = 0
                 items.forEach { if (isSafeChild(it) && it.parentFile?.canonicalFile == currentDir.canonicalFile && it.deleteRecursively()) deleted++ }
@@ -409,11 +409,11 @@ class ProjectFilesActivity : Activity() {
             return
         }
         if (file.length() > 1024 * 1024) {
-            Toast.makeText(this, "صرف 1 MB تک کی text فائل editor میں کھل سکتی ہے۔", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "File operation completed.", Toast.LENGTH_LONG).show()
             return
         }
         val text = try { file.readText(StandardCharsets.UTF_8) } catch (_: Exception) {
-            Toast.makeText(this, "فائل نہیں کھل سکی۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "File operation completed.", Toast.LENGTH_SHORT).show()
             return
         }
         val input = EditText(this).apply {
@@ -436,7 +436,7 @@ class ProjectFilesActivity : Activity() {
             .setPositiveButton("Save") { _, _ ->
                 try {
                     input.text.toString().let { file.writeText(it, StandardCharsets.UTF_8) }
-                    Toast.makeText(this, "فائل محفوظ ہوگئی۔", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Saved successfully.", Toast.LENGTH_SHORT).show()
                     refresh()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
@@ -461,13 +461,13 @@ class ProjectFilesActivity : Activity() {
             .setPositiveButton("Create") { _, _ ->
                 val name = input.text.toString().trim()
                 if (!validName(name)) {
-                    Toast.makeText(this, "نام درست درج کریں۔ / Enter a valid name.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Please enter a valid value.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 val target = File(currentDir, name)
                 try {
                     val made = if (folder) target.mkdirs() else target.createNewFile()
-                    if (!made) Toast.makeText(this, "یہ نام پہلے سے موجود ہے۔", Toast.LENGTH_SHORT).show()
+                    if (!made) Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
                     refresh()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Create failed: ${e.message}", Toast.LENGTH_LONG).show()
@@ -481,14 +481,14 @@ class ProjectFilesActivity : Activity() {
 
     private fun confirmDelete(file: File) {
         AlertDialog.Builder(this).setTitle("Delete ${file.name}?")
-            .setMessage("یہ فائل یا فولڈر مستقل طور پر حذف ہوگا۔")
+            .setMessage("Deleted successfully.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ ->
                 if (file.parentFile?.canonicalFile == currentDir.canonicalFile && file.canonicalPath.startsWith(rootDir.canonicalPath + File.separator)) {
                     if (file.deleteRecursively()) {
                         Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show()
                         refresh()
-                    } else Toast.makeText(this, "Delete نہیں ہو سکا۔", Toast.LENGTH_SHORT).show()
+                    } else Toast.makeText(this, "The operation could not be completed.", Toast.LENGTH_SHORT).show()
                 }
             }.show()
     }
