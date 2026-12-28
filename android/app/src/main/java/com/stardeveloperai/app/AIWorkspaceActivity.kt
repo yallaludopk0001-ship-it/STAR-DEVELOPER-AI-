@@ -27,18 +27,18 @@ class AIWorkspaceActivity : Activity() {
     private data class Tool(val icon: String, val title: String, val subtitle: String, val group: String, val action: String, val tint: Int)
 
     private val tools = listOf(
-        Tool("✦", "Project Builder", "Please try again.", "CREATE", "builder", Color.rgb(91, 61, 190)),
-        Tool("⌘", "Generate Code", "Please try again.", "CREATE", "chat", Color.rgb(38, 112, 145)),
-        Tool("⚒", "Bug Fixer", "Please enter a valid value.", "CREATE", "bugfix", Color.rgb(35, 130, 104)),
-        Tool("⌨", "AI Code Editor", "Please try again.", "DEVELOP", "editor", Color.rgb(76, 83, 176)),
-        Tool("▣", "File Manager", "Please try again.", "DEVELOP", "files", Color.rgb(39, 119, 133)),
-        Tool(">_", "Project Terminal", "Saved successfully.", "DEVELOP", "terminal", Color.rgb(35, 125, 88)),
-        Tool("◈", "AI Agents", "Please try again.", "AI TOOLS", "agents", Color.rgb(143, 83, 174)),
-        Tool("✧", "Project Memory", "Please try again.", "AI TOOLS", "memory", Color.rgb(157, 105, 48)),
-        Tool("▤", "File Analyzer", "Please try again.", "AI TOOLS", "file", Color.rgb(42, 105, 160)),
-        Tool("▧", "Image Analyzer", "Please try again.", "AI TOOLS", "image", Color.rgb(145, 73, 111)),
-        Tool("◷", "Chat History", "Conversation updated.", "MANAGE", "history", Color.rgb(77, 100, 150)),
-        Tool("⇩", "Export Project", "Saved successfully.", "MANAGE", "export", Color.rgb(52, 126, 105)),
+        Tool("✦", "Project Builder", "Create a project from your requirements.", "CREATE", "builder", Color.rgb(91, 61, 190)),
+        Tool("⌘", "Generate Code", "Generate code with the AI assistant.", "CREATE", "chat", Color.rgb(38, 112, 145)),
+        Tool("⚒", "Bug Fixer", "Analyze errors and suggest code fixes.", "CREATE", "bugfix", Color.rgb(35, 130, 104)),
+        Tool("⌨", "AI Code Editor", "Open and edit project source files.", "DEVELOP", "editor", Color.rgb(76, 83, 176)),
+        Tool("▣", "File Manager", "Browse and manage workspace files.", "DEVELOP", "files", Color.rgb(39, 119, 133)),
+        Tool(">_", "Project Terminal", "Run supported project operations.", "DEVELOP", "terminal", Color.rgb(35, 125, 88)),
+        Tool("◈", "AI Agents", "Launch supported AI workflows.", "AI TOOLS", "agents", Color.rgb(143, 83, 174)),
+        Tool("✧", "Project Memory", "Review saved project context.", "AI TOOLS", "memory", Color.rgb(157, 105, 48)),
+        Tool("▤", "File Analyzer", "Inspect and summarize project files.", "AI TOOLS", "file", Color.rgb(42, 105, 160)),
+        Tool("▧", "Image Analyzer", "Analyze an image with AI.", "AI TOOLS", "image", Color.rgb(145, 73, 111)),
+        Tool("◷", "Chat History", "Open saved conversations.", "MANAGE", "history", Color.rgb(77, 100, 150)),
+        Tool("⇩", "Export Project", "Package project files as ZIP.", "MANAGE", "export", Color.rgb(52, 126, 105)),
         Tool("⚙", "Development Environment", "Device status, workspace and GitHub projects.", "DEVELOP", "dev_environment", Color.rgb(57, 91, 139))
     )
 
@@ -100,7 +100,7 @@ class AIWorkspaceActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(15), 0, 0)
         }
-        stats.addView(stat("12", "TOOLS"), LinearLayout.LayoutParams(0, -2, 1f))
+        stats.addView(stat("${tools.size}", "TOOLS"), LinearLayout.LayoutParams(0, -2, 1f))
         stats.addView(stat("04", "WORKFLOWS"), LinearLayout.LayoutParams(0, -2, 1f))
         stats.addView(stat("01", "STUDIO"), LinearLayout.LayoutParams(0, -2, 1f))
         hero.addView(stats)
