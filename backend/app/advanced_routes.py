@@ -1,8 +1,10 @@
 """Project generation, code repair, agent workflow, export and memory APIs."""
 from __future__ import annotations
 
+import ast
 import io
 import json
+import xml.etree.ElementTree as ET
 import os
 import re
 import sqlite3
@@ -75,6 +77,10 @@ class MemoryRequest(BaseModel):
 
 class ProjectChangeRequest(BaseModel):
     task: str = Field(min_length=5, max_length=12000)
+    files: dict[str, str] = Field(min_length=1, max_length=40)
+
+
+class ProjectCheckRequest(BaseModel):
     files: dict[str, str] = Field(min_length=1, max_length=40)
 
 
@@ -177,6 +183,47 @@ async def propose_project_changes(payload: ProjectChangeRequest, request: Reques
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=502, detail=f"AI returned an invalid patch proposal: {exc}")
     return {"success": True, "provider": provider, "changes": changes, "requires_approval": True}
+
+
+def check_project_sources(files: dict[str, str]) -> list[dict[str, str]]:
+    """Run safe, non-executing syntax/format checks for supported text formats."""
+    results: list[dict[str, str]] = []
+    for name, content in files.items():
+        path = PurePosixPath(name)
+        if path.is_absolute() or not path.parts or any(part in ("", ".", "..") for part in path.parts) or "\\" in name:
+            raise ValueError(f"Unsafe project path: {name}")
+        suffix = path.suffix.lower()
+        try:
+            if suffix == ".py":
+                ast.parse(content, filename=name)
+                results.append({"path": name, "check": "Python syntax", "status": "passed", "detail": "Parsed successfully; code was not executed."})
+            elif suffix == ".json":
+                json.loads(content)
+                results.append({"path": name, "check": "JSON syntax", "status": "passed", "detail": "Valid JSON."})
+            elif suffix in (".xml", ".svg"):
+                ET.fromstring(content)
+                results.append({"path": name, "check": "XML syntax", "status": "passed", "detail": "Valid XML."})
+            else:
+                results.append({"path": name, "check": "Supported syntax check", "status": "not_run", "detail": f"No safe syntax checker configured for {suffix or 'extensionless'} files."})
+        except (SyntaxError, json.JSONDecodeError, ET.ParseError) as exc:
+            results.append({"path": name, "check": f"{suffix[1:].upper()} syntax", "status": "failed", "detail": str(exc)[:500]})
+    return results
+
+
+@router.post("/projects/check")
+async def check_project(payload: ProjectCheckRequest):
+    total = sum(len(name.encode("utf-8")) + len(content.encode("utf-8")) for name, content in payload.files.items())
+    if total > 5_000_000:
+        raise HTTPException(status_code=413, detail="Project check input exceeds 5 MB")
+    try:
+        results = check_project_sources(payload.files)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    failed = sum(item["status"] == "failed" for item in results)
+    not_run = sum(item["status"] == "not_run" for item in results)
+    return {"success": failed == 0, "summary": {"checked": len(results), "passed": len(results) - failed - not_run, "failed": failed, "not_run": not_run}, "results": results,
+            "execution_performed": False}
+
 
 @router.post("/projects/export")
 async def export_project(payload: ExportRequest):
