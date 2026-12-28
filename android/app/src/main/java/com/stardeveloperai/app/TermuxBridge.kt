@@ -8,9 +8,12 @@ import android.widget.Toast
 /** Starts the paired worker using Termux RUN_COMMAND after one-time user opt-in. */
 object TermuxBridge {
     fun startWorker(context: Context) {
-        val command = "ROOT=\"\$HOME/star-key/STAR-DEVELOPER-AI-\"; " +
-            "[ -d \"$ROOT/termux_agent\" ] || ROOT=\"\$HOME/STAR-DEVELOPER-AI-\"; " +
-            "exec /data/data/com.termux/files/usr/bin/bash \"$ROOT/termux_agent/start_worker.sh\""
+        // Read the project root from the private Termux env file, with known paths as fallbacks.
+        val command = "CONFIG=\"\$HOME/.config/star-relay/env\"; " +
+            "if [ -f \"\$CONFIG\" ]; then set -a; . \"\$CONFIG\"; set +a; fi; " +
+            "ROOT=\"\${STAR_RELAY_PROJECT_ROOT:-\$HOME/star-key/STAR-DEVELOPER-AI-}\"; " +
+            "[ -d \"\$ROOT/termux_agent\" ] || ROOT=\"\$HOME/STAR-DEVELOPER-AI-\"; " +
+            "exec /data/data/com.termux/files/usr/bin/bash \"\$ROOT/termux_agent/start_worker.sh\""
         val intent = Intent("com.termux.RUN_COMMAND").apply {
             component = ComponentName("com.termux", "com.termux.app.RunCommandService")
             putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
