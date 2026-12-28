@@ -135,7 +135,7 @@ class MainActivity : Activity() {
         quickActions.addView(workspaceTile("◈", "AI agents", "Please try again.", Color.rgb(145, 91, 35)) {
             showAgents()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
-        quickActions.addView(workspaceTile("⌨", "Code editor", "Code operation completed.", Color.rgb(37, 93, 166)) {
+        quickActions.addView(workspaceTile("⚙", "Dev environment", "Built-in runtime and workspace.", Color.rgb(57, 91, 139)) {\n            startActivity(Intent(this, DevEnvironmentActivity::class.java))\n        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })\n        quickActions.addView(workspaceTile("⌨", "Code editor", "Code operation completed.", Color.rgb(37, 93, 166)) {
             startActivity(Intent(this, CodeEditorActivity::class.java))
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
         quickActions.addView(workspaceTile("▣", "Terminal", "Please try again.", Color.rgb(28, 111, 91)) {
