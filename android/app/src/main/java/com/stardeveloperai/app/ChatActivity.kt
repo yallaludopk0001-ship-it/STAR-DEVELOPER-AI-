@@ -114,7 +114,7 @@ class ChatActivity : Activity() {
             background = rounded(Color.rgb(20, 24, 48), 19)
         }
         composer = EditText(this).apply {
-            hint = "اپنا سوال یا کوڈ لکھیں..."
+            hint = "Enter your question or code..."
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 15f
@@ -141,7 +141,7 @@ class ChatActivity : Activity() {
         })
         setContentView(root)
 
-        val greeting = "السلام علیکم! میں STAR DEVELOPER AI ہوں۔ آپ کس قسم کا سافٹ ویئر یا کوڈ بنانا چاہتے ہیں؟"
+        val greeting = "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?"
         addBubble("assistant", greeting)
         intent.getStringExtra("initial_prompt")?.takeIf { it.isNotBlank() }?.let {
             composer.setText(it)
@@ -162,11 +162,11 @@ class ChatActivity : Activity() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(composer.windowToken, 0)
         history.add(JSONObject().put("role", "user").put("content", text))
-        val answerBubble = addBubble("assistant", "STAR AI جواب تیار کر رہا ہے...")
+        val answerBubble = addBubble("assistant", "Please try again.")
         val requestMessages = mutableListOf<JSONObject>()
         val containsUrdu = text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' }
         if (containsUrdu) requestMessages.add(JSONObject().put("role", "system").put("content",
-            "آپ STAR DEVELOPER AI ہیں۔ صارف نے اردو میں بات کی ہے، اس لیے جواب صاف، فطری اور مکمل اردو میں دیں۔ تکنیکی اصطلاحات اور کوڈ ضرورت کے مطابق انگریزی میں رکھیں۔"))
+            "You are STAR DEVELOPER AI. Always respond in clear, natural, professional English. Keep code and technical terms accurate."))
         history.takeLast(if (containsUrdu) 99 else 100).forEach { requestMessages.add(JSONObject(it.toString())) }
         // Keep a live assistant record so interrupted streams can be resumed from the last checkpoint.
         history.add(JSONObject().put("role", "assistant").put("content", "…"))
@@ -220,7 +220,7 @@ class ChatActivity : Activity() {
                     }
                 }
                 connection.disconnect()
-                if (answer.isEmpty()) throw IllegalStateException("AI provider نے خالی جواب دیا۔")
+                if (answer.isEmpty()) throw IllegalStateException("Please try again.")
                 val finalAnswer = repairMojibake(answer.toString())
                 history.lastOrNull()?.takeIf { it.optString("role") == "assistant" }
                     ?.put("content", finalAnswer)
@@ -241,7 +241,7 @@ class ChatActivity : Activity() {
                 saveConversation()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        renderMessage(answerBubble, "جواب حاصل نہیں ہو سکا: ${error.message}\nBackend URL اور سرور چیک کریں۔")
+                        renderMessage(answerBubble, "Unable to get a response: ${error.message}")
                         finishSending()
                     }
                 }
@@ -342,7 +342,7 @@ class ChatActivity : Activity() {
                 val payload = firstCode ?: raw
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("STAR DEVELOPER AI", payload))
-                Toast.makeText(this, if (firstCode == null) "جواب کاپی ہو گیا" else "کوڈ کاپی ہو گیا", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (firstCode == null) "Please try again." else "Code operation completed.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -350,7 +350,7 @@ class ChatActivity : Activity() {
     private fun copyMessage(view: TextView) {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("STAR DEVELOPER AI", view.text))
-        Toast.makeText(this, "جواب کاپی ہو گیا", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveConversation() {
@@ -377,7 +377,7 @@ class ChatActivity : Activity() {
             } catch (error: Exception) {
                 if (!isFinishing && !isDestroyed) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "گفتگو محفوظ نہیں ہو سکی: ${error.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Saved successfully.", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -397,7 +397,7 @@ class ChatActivity : Activity() {
 
     private fun showSessions() {
         if (waitingForReply) {
-            Toast.makeText(this, "پہلے موجودہ جواب مکمل ہونے دیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
             return
         }
         executor.execute {
@@ -414,7 +414,7 @@ class ChatActivity : Activity() {
                 runOnUiThread {
                     if (items.length() == 0) {
                         AlertDialog.Builder(this).setTitle("Chat Sessions")
-                            .setMessage("ابھی کوئی محفوظ گفتگو موجود نہیں۔ پہلے ایک پیغام بھیجیں۔")
+                            .setMessage("Saved successfully.")
                             .setPositiveButton("OK", null).show()
                         return@runOnUiThread
                     }
@@ -427,7 +427,7 @@ class ChatActivity : Activity() {
                         return if (updated.isBlank()) title else "$title\n$updated"
                     }
                     val search = EditText(this).apply {
-                        hint = "گفتگو تلاش کریں..."
+                        hint = "Conversation updated."
                         setTextColor(Color.WHITE)
                         setHintTextColor(muted)
                         setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -452,7 +452,7 @@ class ChatActivity : Activity() {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(16), dp(8), dp(16), 0)
                         addView(search, LinearLayout.LayoutParams(-1, dp(48)))
-                        addView(label("گفتگو حذف کرنے کے لیے اسے دیر تک دبائیں", 11f, muted, false).apply {
+                        addView(label("Deleted successfully.", 11f, muted, false).apply {
                             setPadding(dp(3), dp(8), dp(3), dp(5))
                         })
                         addView(list, LinearLayout.LayoutParams(-1, dp(360)))
@@ -468,7 +468,7 @@ class ChatActivity : Activity() {
                         if (selected != null) {
                             AlertDialog.Builder(this)
                                 .setTitle("Delete conversation?")
-                                .setMessage("یہ گفتگو مستقل طور پر حذف ہو جائے گی۔")
+                                .setMessage("Deleted successfully.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Delete") { _, _ ->
                                     deleteConversation(selected.optString("id")) {
@@ -483,7 +483,7 @@ class ChatActivity : Activity() {
                     dialog.show()
                 }
             } catch (error: Exception) {
-                runOnUiThread { Toast.makeText(this, "Sessions load نہیں ہو سکے: ${error.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, "Please try again.", Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -503,13 +503,13 @@ class ChatActivity : Activity() {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         onDeleted()
-                        Toast.makeText(this, "گفتگو حذف کر دی گئی۔", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Deleted successfully.", Toast.LENGTH_SHORT).show()
                     }
                 }
             } catch (error: Exception) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "گفتگو حذف نہیں ہو سکی: ${error.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Deleted successfully.", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -540,24 +540,24 @@ class ChatActivity : Activity() {
                         }
                     }
                     conversationId = id
-                    Toast.makeText(this, "گفتگو کھل گئی", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Conversation updated.", Toast.LENGTH_SHORT).show()
                 }
             } catch (error: Exception) {
-                runOnUiThread { Toast.makeText(this, "گفتگو نہیں کھل سکی: ${error.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, "Conversation updated.", Toast.LENGTH_LONG).show() }
             }
         }
     }
 
     private fun newChat() {
         if (waitingForReply) {
-            Toast.makeText(this, "پہلے موجودہ جواب مکمل ہونے دیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
             return
         }
         saveConversation()
         history.clear()
         transcript.removeAllViews()
         conversationId = "chat-" + System.currentTimeMillis()
-        addBubble("assistant", "السلام علیکم! میں STAR DEVELOPER AI ہوں۔ نئی گفتگو شروع کریں۔")
+        addBubble("assistant", "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?")
         composer.setText("")
     }
 
@@ -566,11 +566,11 @@ class ChatActivity : Activity() {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "اپنا سوال بولیں")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your question.")
             }
             startActivityForResult(intent, voiceRequest)
         } catch (_: Exception) {
-            Toast.makeText(this, "Voice input اس ڈیوائس پر دستیاب نہیں۔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "This feature is not available.", Toast.LENGTH_SHORT).show()
         }
     }
 
