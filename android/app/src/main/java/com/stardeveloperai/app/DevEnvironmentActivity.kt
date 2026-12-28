@@ -9,6 +9,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
+import android.widget.Toast
+import java.util.concurrent.Executors
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -27,6 +30,9 @@ class DevEnvironmentActivity : Activity() {
     private val accentColor = Color.rgb(126, 55, 255)
     private lateinit var status: TextView
     private lateinit var workspacePath: File
+    private val gitExecutor = Executors.newSingleThreadExecutor()
+    private lateinit var repositoryUrl: EditText
+    private lateinit var repositoryName: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,6 +86,53 @@ class DevEnvironmentActivity : Activity() {
         }
         content.addView(refresh, margin(bottom = 14))
 
+        content.addView(section("GitHub projects"), margin(bottom = 5))
+        content.addView(info(
+            "Connect to public repositories",
+            "Paste an HTTPS GitHub repository URL and clone it into this app's private workspace. Private repositories and account sign-in will be added through a secure GitHub authorization flow."
+        ), margin(bottom = 9))
+
+        repositoryUrl = EditText(this).apply {
+            hint = "https://github.com/owner/repository"
+            setHintTextColor(Color.rgb(130, 140, 175))
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(panelColor, 10)
+        }
+        content.addView(repositoryUrl, margin(bottom = 7))
+
+        repositoryName = EditText(this).apply {
+            hint = "Folder name (for example: my-project)"
+            setHintTextColor(Color.rgb(130, 140, 175))
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            singleLine = true
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(panelColor, 10)
+        }
+        content.addView(repositoryName, margin(bottom = 8))
+
+        val cloneButton = Button(this).apply {
+            text = "CLONE PUBLIC REPOSITORY"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(accentColor, 12)
+            setOnClickListener { clonePublicRepository() }
+        }
+        content.addView(cloneButton, margin(bottom = 7))
+
+        val statusButton = Button(this).apply {
+            text = "CHECK REPOSITORY STATUS"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(39, 47, 78), 12)
+            setOnClickListener { checkRepositoryStatus() }
+        }
+        content.addView(statusButton, margin(bottom = 14))
+
         content.addView(section("Runtime installation"), margin(bottom = 5))
         content.addView(info(
             "Not installed yet",
@@ -109,6 +162,57 @@ class DevEnvironmentActivity : Activity() {
         root.addView(back, margin(top = 8))
         setContentView(root)
         refreshStatus()
+    }
+
+
+    private fun clonePublicRepository() {
+        val url = repositoryUrl.text.toString().trim()
+        val name = repositoryName.text.toString().trim()
+        if (url.isBlank() || name.isBlank()) {
+            Toast.makeText(this, "Enter a repository URL and folder name.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        status.text = "GitHub: cloning repository... Please keep the app open."
+        gitExecutor.execute {
+            try {
+                val cloned = GitWorkspace.cloneRepository(workspacePath, name, url)
+                runOnUiThread {
+                    status.text = buildStatus() + "\\n\\nGitHub: clone complete\\nRepository: " + cloned.name
+                    Toast.makeText(this, "Repository cloned successfully.", Toast.LENGTH_LONG).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = buildStatus() + "\\n\\nGitHub clone failed: " + (error.message ?: "Unknown error")
+                    Toast.makeText(this, "Clone failed. Check the repository URL and connection.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun checkRepositoryStatus() {
+        val name = repositoryName.text.toString().trim()
+        if (name.isBlank()) {
+            Toast.makeText(this, "Enter the repository folder name.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        gitExecutor.execute {
+            try {
+                val result = GitWorkspace.status(workspacePath, name)
+                val details = "Repository status\\nBranch: ${result.branch ?: "detached"}\\n" +
+                    "Clean: ${result.clean}\\nAdded: ${result.added}\\nChanged: ${result.changed}\\n" +
+                    "Removed: ${result.removed}\\nUntracked: ${result.untracked}"
+                runOnUiThread { status.text = buildStatus() + "\\n\\n" + details }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = buildStatus() + "\\n\\nGit status unavailable: " + (error.message ?: "Unknown error")
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        gitExecutor.shutdown()
+        super.onDestroy()
     }
 
     private fun prepareWorkspace() {
