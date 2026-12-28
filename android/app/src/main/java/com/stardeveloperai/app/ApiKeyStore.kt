@@ -20,7 +20,7 @@ object ApiKeyStore {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
     fun save(context: Context, provider: String, value: String) {
-        require(provider in listOf("groq", "openai", "deepseek"))
+        require(provider in listOf("groq", "openai", "deepseek", "github"))
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
