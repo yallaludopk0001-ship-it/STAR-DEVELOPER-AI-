@@ -23,6 +23,28 @@ class ChatRequest(BaseModel):
     provider: str | None = Field(default=None, min_length=2, max_length=80)
     max_tokens: int = Field(default=2048, ge=1, le=16000)
 
+def build_app_supplied_provider(provider_name: str | None, api_key: str | None):
+    """Create an isolated provider from credentials supplied by the Android app."""
+    if not provider_name or not api_key:
+        return None
+    provider_name = provider_name.strip().lower()
+    api_key = api_key.strip()
+    if len(api_key) < 12 or len(api_key) > 512:
+        raise HTTPException(status_code=400, detail="Invalid API key format")
+    from .providers.openai.provider import OpenAIProvider
+    provider_config = {
+        "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b"),
+        "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
+        "deepseek": ("https://api.deepseek.com", "deepseek-chat"),
+    }
+    if provider_name not in provider_config:
+        raise HTTPException(status_code=400, detail="Unsupported app API provider")
+    base_url, model_name = provider_config[provider_name]
+    return provider_name, model_name, OpenAIProvider(
+        api_key=api_key, base_url=base_url, name=provider_name
+    )
+
+
 def apply_language_instruction(messages):
     """Add a server-side language instruction when the latest user message is Urdu."""
     latest_user_text = next(
@@ -126,8 +148,26 @@ async def update_model_slot(
 
 
 @app.post("/api/v1/chat")
-async def chat(payload: ChatRequest):
-    """Send a conversation through the configured provider router."""
+async def chat(
+    payload: ChatRequest,
+    x_star_provider: str | None = Header(default=None),
+    x_star_api_key: str | None = Header(default=None),
+):
+    """Send a conversation through a server-configured or app-supplied provider."""
+    app_provider = build_app_supplied_provider(x_star_provider, x_star_api_key)
+    if app_provider:
+        provider_name, model_name, provider = app_provider
+        messages = apply_language_instruction([message.model_dump() for message in payload.messages])
+        try:
+            response, metadata = await run_in_threadpool(
+                provider.generate_response, model_name=model_name,
+                messages=messages, max_tokens=payload.max_tokens,
+            )
+        except Exception:
+            raise HTTPException(status_code=502, detail="AI provider request failed. Check the selected provider and API key.")
+        if not response:
+            raise HTTPException(status_code=502, detail="AI provider returned an empty response")
+        return {"response": response, "provider": provider_name, "metadata": metadata or {}}
     ai_router = getattr(app.state, "ai_router", None)
     if ai_router is None:
         raise HTTPException(status_code=503, detail="AI router is not initialized")
@@ -149,8 +189,32 @@ async def chat(payload: ChatRequest):
 
 
 @app.post("/api/v1/chat/stream")
-async def chat_stream(payload: ChatRequest):
-    """Stream provider tokens to clients using Server-Sent Events."""
+async def chat_stream(
+    payload: ChatRequest,
+    x_star_provider: str | None = Header(default=None),
+    x_star_api_key: str | None = Header(default=None),
+):
+    """Stream from a server-configured or app-supplied provider."""
+    app_provider = build_app_supplied_provider(x_star_provider, x_star_api_key)
+    if app_provider:
+        provider_name, model_name, provider = app_provider
+        messages = apply_language_instruction([message.model_dump() for message in payload.messages])
+        def app_events():
+            try:
+                yield "data: " + json.dumps({"provider": provider_name, "model": model_name}) + "\\n\\n"
+                for piece in provider.stream_response(
+                    model_name=model_name, messages=messages, max_tokens=payload.max_tokens
+                ):
+                    if piece:
+                        yield "data: " + json.dumps({"delta": piece}, ensure_ascii=False) + "\\n\\n"
+                yield "data: " + json.dumps({"done": True}) + "\\n\\n"
+            except Exception:
+                yield "data: " + json.dumps({
+                    "error": "AI provider request failed. Check the selected provider and API key.",
+                    "provider": provider_name,
+                }, ensure_ascii=False) + "\\n\\n"
+        return StreamingResponse(app_events(), media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
     ai_router = getattr(app.state, "ai_router", None)
     if ai_router is None or not ai_router.providers:
         raise HTTPException(status_code=503, detail="No AI providers are configured")
