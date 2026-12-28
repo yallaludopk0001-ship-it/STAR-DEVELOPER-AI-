@@ -20,7 +20,7 @@ No terminal commands or manual environment variables should be required from the
 ## Runtime layers
 
 - **Base layer:** app-owned command runner and workspace, with strict process timeouts, output limits, cancellation, and project-root confinement.
-- **Portable tools:** Git and supported language runtimes distributed as versioned, architecture-specific bundles.
+- **Portable tools:** Git is being integrated first through the pure-Java JGit library inside the APK, so basic Git repository operations do not need a shell binary. Native toolchains and language runtimes still require separately published, versioned, architecture-specific bundles.
 - **Android build layer:** Android SDK command-line/build components and a compatible JDK/Gradle toolchain. These are large downloads and must be installed only after storage checks and explicit confirmation.
 - **Backend layer:** the existing AI backend remains a separately configurable service. A local runtime does not automatically replace remote AI model inference.
 - **GitHub layer:** OAuth/device authorization with narrowly scoped access; never ask users to paste access tokens into chat or logs.
@@ -41,15 +41,20 @@ Each phone can install and run its own local environment. Projects can be synchr
 
 ## Delivery phases
 
-### Phase 1 — App foundation
-- Remove the hard dependency on the separately installed Termux app from the normal user flow.
-- Add a built-in Development Environment screen with runtime status, architecture/storage checks, install/update state, and clear error reporting.
-- Add a safe app-owned workspace and command execution interface.
+### Phase 1 — App foundation (in progress)
+- [x] Add a built-in Development Environment screen with runtime status and architecture/storage checks.
+- [x] Add the app-owned workspace preparation action.
+- [x] Add a checksum-gated ZIP installer framework with bounded download/extraction and path traversal checks.
+- [x] Add the first in-app Git integration using JGit, with workspace-confined clone and status operations.
+- [ ] Add user-facing Git controls and test them on Android devices.
+- [ ] Add the restricted command execution interface; do not expose an unrestricted AI shell.
+- [ ] Remove the Termux dependency from the normal flow only after equivalent local build capability is implemented and verified.
 
 ### Phase 2 — Toolchain delivery
-- Publish reproducible, versioned, architecture-specific runtime bundles.
-- Add checksum verification, resumable downloads, safe extraction, rollback, and incremental updates.
-- Integrate Git and the first supported language runtime.
+- [ ] Publish reproducible, versioned, architecture-specific runtime bundles with independently verified checksums.
+- [x] Add the initial checksum verification and safe extraction framework; resumable downloads, rollback, and incremental updates remain outstanding.
+- [x] Integrate the initial JGit library; a native Git executable/runtime bundle is not yet published.
+- [ ] Integrate the first supported language runtime.
 
 ### Phase 3 — Android builds
 - Deliver a compatible JDK, Gradle, and Android SDK build toolchain on demand.
