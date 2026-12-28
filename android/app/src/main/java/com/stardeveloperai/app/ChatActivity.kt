@@ -438,17 +438,148 @@ class ChatActivity : Activity() {
             Toast.makeText(this, "A response is still being generated.", Toast.LENGTH_SHORT).show()
             return
         }
-        val rows = (0 until localSessions().length()).mapNotNull { localSessions().optJSONObject(it) }
-            .sortedByDescending { it.optLong("updated_at") }
-        if (rows.isEmpty()) {
-            AlertDialog.Builder(this).setTitle("Chat Sessions")
-                .setMessage("No saved conversations yet.").setPositiveButton("OK", null).show()
-            return
+        val dialog = AlertDialog.Builder(this).create()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(14))
+            setBackgroundColor(bg)
         }
-        val labels = rows.map { it.optString("title", "Conversation") }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Your Chat Sessions")
-            .setItems(labels) { _, which -> loadConversation(rows[which].optString("id")) }
-            .setNegativeButton("Close", null).show()
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(label("Chat history", 20f, Color.WHITE, true))
+        titles.addView(label("Your conversations are saved on this device", 10f, muted, false).apply {
+            setPadding(0, dp(4), 0, 0)
+        })
+        heading.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(button("×", Color.rgb(37, 43, 70), 38) { dialog.dismiss() })
+        container.addView(heading)
+        val search = EditText(this).apply {
+            hint = "Search conversations..."
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            singleLine = true
+            background = rounded(panel, 12)
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+        }
+        container.addView(search, LinearLayout.LayoutParams(-1, dp(46)).apply {
+            topMargin = dp(16)
+            bottomMargin = dp(10)
+        })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val listScroll = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = false
+            addView(list)
+        }
+        container.addView(listScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val footer = LinearLayout(this).apply {
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        footer.addView(button("＋  New chat", accent, 132) {
+            dialog.dismiss()
+            newChat()
+        })
+        container.addView(footer)
+        dialog.setView(container)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.setOnShowListener {
+            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(),
+                (resources.displayMetrics.heightPixels * 0.78f).toInt())
+        }
+        fun refreshSessions(query: String = "") {
+            list.removeAllViews()
+            val rows = (0 until localSessions().length()).mapNotNull { localSessions().optJSONObject(it) }
+                .sortedByDescending { it.optLong("updated_at") }
+                .filter { it.optString("title", "Conversation").contains(query, ignoreCase = true) }
+            if (rows.isEmpty()) {
+                list.addView(label(if (query.isBlank()) "No saved conversations yet." else "No matching conversations.",
+                    13f, muted, false).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(32), dp(12), dp(32))
+                })
+                return
+            }
+            rows.forEach { item ->
+                val id = item.optString("id")
+                val title = item.optString("title", "Conversation").ifBlank { "Untitled conversation" }
+                val messages = item.optJSONArray("messages")?.length() ?: 0
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = rounded(panel, 14)
+                    setPadding(dp(13), dp(11), dp(11), dp(10))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        dialog.dismiss()
+                        loadConversation(id)
+                    }
+                }
+                val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                textColumn.addView(label(title, 14f, Color.WHITE, true))
+                textColumn.addView(label("$messages messages  •  " +
+                    if (item.optLong("updated_at") > 0) java.text.SimpleDateFormat("MMM d, yyyy · h:mm a",
+                        java.util.Locale.getDefault()).format(java.util.Date(item.optLong("updated_at"))) else "Saved",
+                    10f, muted, false).apply { setPadding(0, dp(5), 0, 0) })
+                top.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(button("⋯", Color.rgb(39, 46, 73), 38) {
+                    AlertDialog.Builder(this@ChatActivity)
+                        .setTitle("Conversation options")
+                        .setItems(arrayOf("Rename", "Delete")) { _, choice ->
+                            if (choice == 0) {
+                                val editor = EditText(this@ChatActivity).apply {
+                                    setText(title)
+                                    setSelection(text.length)
+                                    setTextColor(Color.WHITE)
+                                    setHintTextColor(muted)
+                                }
+                                AlertDialog.Builder(this@ChatActivity)
+                                    .setTitle("Rename conversation")
+                                    .setView(editor)
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Save") { _, _ ->
+                                        val newTitle = editor.text.toString().trim()
+                                        if (newTitle.isNotEmpty()) {
+                                            val all = localSessions()
+                                            for (i in 0 until all.length()) {
+                                                val row = all.optJSONObject(i) ?: continue
+                                                if (row.optString("id") == id) row.put("title", newTitle)
+                                            }
+                                            chatPrefs.edit().putString("sessions", all.toString()).apply()
+                                            refreshSessions(search.text.toString())
+                                        }
+                                    }.show()
+                            } else {
+                                AlertDialog.Builder(this@ChatActivity)
+                                    .setTitle("Delete conversation?")
+                                    .setMessage("This conversation will be removed from this device.")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Delete") { _, _ ->
+                                        deleteConversation(id) { refreshSessions(search.text.toString()) }
+                                    }.show()
+                            }
+                        }.show()
+                })
+                card.addView(top)
+                list.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(8)
+                })
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                refreshSessions(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        refreshSessions()
+        dialog.show()
     }
 
     private fun deleteConversation(id: String, onDeleted: () -> Unit) {
@@ -458,8 +589,15 @@ class ChatActivity : Activity() {
             val item = sessions.optJSONObject(i) ?: continue
             if (item.optString("id") != id) remaining.put(item)
         }
-        chatPrefs.edit().putString("sessions", remaining.toString())
-            .remove("last_conversation_id").apply()
+        val lastId = chatPrefs.getString("last_conversation_id", null)
+        val edit = chatPrefs.edit().putString("sessions", remaining.toString())
+        if (lastId == id) {
+            val latestId = (0 until remaining.length()).mapNotNull { remaining.optJSONObject(it) }
+                .maxByOrNull { it.optLong("updated_at") }?.optString("id")
+            if (latestId.isNullOrBlank()) edit.remove("last_conversation_id")
+            else edit.putString("last_conversation_id", latestId)
+        }
+        edit.apply()
         onDeleted()
         executor.execute {
             try {
