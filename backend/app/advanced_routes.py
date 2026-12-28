@@ -73,6 +73,43 @@ class MemoryRequest(BaseModel):
     project_id: str = Field(min_length=1, max_length=80, pattern="^[a-zA-Z0-9_-]+$")
     note: str = Field(min_length=1, max_length=4000)
 
+class ProjectChangeRequest(BaseModel):
+    task: str = Field(min_length=5, max_length=12000)
+    files: dict[str, str] = Field(min_length=1, max_length=40)
+
+
+def validate_project_changes(raw: str, existing_files: dict[str, str]) -> list[dict[str, str]]:
+    """Parse a bounded AI patch proposal; never accept paths outside the project."""
+    cleaned = raw.strip()
+    cleaned = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", cleaned, flags=re.IGNORECASE)
+    data = json.loads(cleaned)
+    changes = data.get("changes") if isinstance(data, dict) else None
+    if not isinstance(changes, list) or not changes or len(changes) > 20:
+        raise ValueError("AI must return between 1 and 20 file changes")
+    safe: list[dict[str, str]] = []
+    seen: set[str] = set()
+    total = 0
+    for item in changes:
+        if not isinstance(item, dict):
+            raise ValueError("Each change must be an object")
+        name, content = item.get("path"), item.get("content")
+        if not isinstance(name, str) or not isinstance(content, str):
+            raise ValueError("Each change needs a text path and content")
+        path = PurePosixPath(name)
+        if path.is_absolute() or not path.parts or any(part in ("", ".", "..") for part in path.parts) or "\\" in name:
+            raise ValueError("Unsafe project path")
+        normalized = path.as_posix()
+        if normalized not in existing_files:
+            raise ValueError(f"AI may only modify existing project files: {normalized}")
+        if normalized in seen:
+            raise ValueError(f"Duplicate file change: {normalized}")
+        seen.add(normalized)
+        total += len(content.encode("utf-8"))
+        if len(content.encode("utf-8")) > 2_000_000 or total > 5_000_000:
+            raise ValueError("Proposed changes exceed size limits")
+        safe.append({"path": normalized, "content": content, "reason": str(item.get("reason", ""))[:500]})
+    return safe
+
 
 class ExportRequest(BaseModel):
     project_name: str = Field(default="star-project", min_length=1, max_length=80, pattern="^[a-zA-Z0-9_-]+$")
@@ -114,6 +151,32 @@ async def generate_project(payload: ProjectBuildRequest, request: Request):
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=502, detail=f"AI did not return a valid project file map: {exc}")
 
+
+
+@router.post("/agents/changes/propose")
+async def propose_project_changes(payload: ProjectChangeRequest, request: Request):
+    ai = _router(request)
+    total = sum(len(name.encode("utf-8")) + len(content.encode("utf-8")) for name, content in payload.files.items())
+    if total > 5_000_000:
+        raise HTTPException(status_code=413, detail="Project context exceeds 5 MB")
+    for name in payload.files:
+        path = PurePosixPath(name)
+        if path.is_absolute() or not path.parts or any(part in ("", ".", "..") for part in path.parts) or "\\" in name:
+            raise HTTPException(status_code=422, detail=f"Unsafe project path: {name}")
+    prompt = (
+        "Modify the existing project to complete the requested task. Return ONLY valid JSON with "
+        'shape {"changes":[{"path":"existing/relative/file.ext","content":"complete replacement file text","reason":"brief reason"}]}. '
+        "Only include files that need changes; each content must be the COMPLETE replacement file. "
+        "Do not use markdown fences, do not add new files, do not include secrets, and do not claim tests were run. "
+        "Keep changes minimal and preserve existing behavior.\n"
+        f"Task: {payload.task}\nExisting project files (JSON): {json.dumps(payload.files, ensure_ascii=False)}"
+    )
+    raw, provider = await _ask(ai, "coding", "You are a cautious senior software engineer producing reviewable file patches.", prompt, 10000)
+    try:
+        changes = validate_project_changes(raw, payload.files)
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=502, detail=f"AI returned an invalid patch proposal: {exc}")
+    return {"success": True, "provider": provider, "changes": changes, "requires_approval": True}
 
 @router.post("/projects/export")
 async def export_project(payload: ExportRequest):
