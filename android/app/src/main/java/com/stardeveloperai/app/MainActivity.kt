@@ -1404,9 +1404,10 @@ class MainActivity : Activity() {
                         val item = changes.getJSONObject(index)
                         files.put(item.getString("path"), item.getString("content"))
                     }
-                    addMessage("assistant", "Approved changes applied to ${changes.length()} project file(s). Review the files and run your project tests before release.")
+                    addMessage("assistant", "Approved changes applied to ${changes.length()} project file(s). Running safe source checks...")
                     saveCurrentConversation()
-                    Toast.makeText(this, "Changes applied successfully.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Changes applied. Checking supported file syntax...", Toast.LENGTH_LONG).show()
+                    runProjectSourceChecks(files)
                 }
             } catch (error: Exception) {
                 created.forEach { it.delete() }
@@ -1418,6 +1419,32 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "Could not apply changes: ${error.message}", Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+
+    private fun runProjectSourceChecks(files: JSONObject) {
+        apiPost("/api/v1/projects/check", JSONObject().put("files", JSONObject(files.toString()))) { result ->
+            val summary = result.optJSONObject("summary") ?: JSONObject()
+            val checks = result.optJSONArray("results") ?: JSONArray()
+            val report = StringBuilder()
+            report.append("Project source check results\\n\\n")
+            report.append("Passed: ").append(summary.optInt("passed")).append("\\n")
+            report.append("Failed: ").append(summary.optInt("failed")).append("\\n")
+            report.append("Not run: ").append(summary.optInt("not_run")).append("\\n\\n")
+            for (index in 0 until checks.length()) {
+                val item = checks.optJSONObject(index) ?: continue
+                val status = item.optString("status", "not_run").uppercase()
+                report.append(status).append(" · ").append(item.optString("path")).append("\\n")
+                report.append(item.optString("check")).append(": ").append(item.optString("detail")).append("\\n\\n")
+            }
+            val message = report.toString()
+            addMessage("assistant", message)
+            saveCurrentConversation()
+            AlertDialog.Builder(this)
+                .setTitle(if (summary.optInt("failed") == 0) "Source checks complete" else "Source checks found errors")
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show()
         }
     }
 
