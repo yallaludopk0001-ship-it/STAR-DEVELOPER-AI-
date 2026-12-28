@@ -110,3 +110,32 @@ def test_project_memory_rejects_invalid_project_id():
         asyncio.run(advanced_routes.get_project_memory("../outside"))
 
     assert error.value.status_code == 422
+
+
+
+def test_validate_project_changes_accepts_only_existing_safe_files():
+    raw = '{"changes":[{"path":"src/main.py","content":"print(2)","reason":"Fix output"}]}'
+    changes = advanced_routes.validate_project_changes(raw, {"src/main.py": "print(1)"})
+    assert changes == [{"path": "src/main.py", "content": "print(2)", "reason": "Fix output"}]
+
+
+@pytest.mark.parametrize("path", ["../outside.py", "/etc/passwd", "src\\\\..\\\\outside.py", "missing.py"])
+def test_validate_project_changes_rejects_unsafe_or_unknown_paths(path):
+    import json
+    raw = json.dumps({"changes": [{"path": path, "content": "bad"}]})
+    with pytest.raises(ValueError):
+        advanced_routes.validate_project_changes(raw, {"src/main.py": "print(1)"})
+
+
+def test_validate_project_changes_rejects_duplicate_paths():
+    raw = '{"changes":[{"path":"main.py","content":"one"},{"path":"main.py","content":"two"}]}'
+    with pytest.raises(ValueError, match="Duplicate"):
+        advanced_routes.validate_project_changes(raw, {"main.py": "old"})
+
+
+def test_validate_project_changes_rejects_empty_or_oversized_patch():
+    with pytest.raises(ValueError):
+        advanced_routes.validate_project_changes('{"changes":[]}', {"main.py": "old"})
+    raw = '{"changes":[{"path":"main.py","content":"' + ("x" * 2_000_001) + '"}]}'
+    with pytest.raises(ValueError):
+        advanced_routes.validate_project_changes(raw, {"main.py": "old"})
