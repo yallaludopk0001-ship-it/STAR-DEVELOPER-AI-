@@ -40,7 +40,7 @@ class ProjectTerminalActivity : Activity() {
             setTextColor(Color.WHITE)
         })
         root.addView(TextView(this).apply {
-            text = "محفوظ ٹرمینل • صرف STARProjects فولڈر"
+            text = "Saved successfully."
             textSize = 11f
             setTextColor(Color.rgb(157, 169, 198))
             setPadding(0, dp(5), 0, dp(14))
@@ -59,7 +59,7 @@ class ProjectTerminalActivity : Activity() {
         scroll.addView(output)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         command = EditText(this).apply {
-            hint = "command لکھیں..."
+            hint = "Enter a command..."
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             typeface = Typeface.MONOSPACE
@@ -224,7 +224,7 @@ class ProjectTerminalActivity : Activity() {
             } else { token.append(ch); started = true }
         }
         if (escaping) token.append('\\')
-        if (quote != null) throw IllegalArgumentException("Quoted path مکمل نہیں ہے۔")
+        if (quote != null) throw IllegalArgumentException("Quoted path is incomplete.")
         if (started) result.add(token.toString())
         return result
     }
