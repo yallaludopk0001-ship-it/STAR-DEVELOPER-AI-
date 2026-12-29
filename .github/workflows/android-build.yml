@@ -75,6 +75,19 @@ jobs:
           echo "Building STAR DEVELOPER AI from ${GITHUB_SHA}"
           gradle --no-daemon assembleDebug --stacktrace
 
+      - name: Verify bundled ARM64 native component
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          NATIVE_PATH="lib/arm64-v8a/libstar_runtime.so"
+          unzip -l "$APK" | grep -F "$NATIVE_PATH"
+          TEMP_NATIVE="$(mktemp)"
+          trap 'rm -f "$TEMP_NATIVE"' EXIT
+          unzip -p "$APK" "$NATIVE_PATH" > "$TEMP_NATIVE"
+          test -s "$TEMP_NATIVE"
+          readelf -h "$TEMP_NATIVE" | grep -E "Machine:.*AArch64"
+
       - name: Verify APK package, archive, alignment and signature
         shell: bash
         run: |
