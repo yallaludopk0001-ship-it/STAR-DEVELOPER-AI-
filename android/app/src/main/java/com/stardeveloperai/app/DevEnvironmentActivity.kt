@@ -144,10 +144,10 @@ class DevEnvironmentActivity : Activity() {
         }
         content.addView(statusButton, margin(bottom = 14))
 
-        content.addView(section("Runtime installation"), margin(bottom = 5))
+        content.addView(section("Runtime catalog"), margin(bottom = 5))
         content.addView(info(
-            "Not installed yet",
-            "The app-owned runtime installer and verified toolchain bundles are the next implementation phase. No build tools are reported as ready until they are downloaded, verified, and tested."
+            "Verified packages: " + RuntimeCatalog.verifiedPackages.size,
+            RuntimeCatalog.summary(Build.SUPPORTED_ABIS, StatFs(filesDir.absolutePath).availableBytes)
         ), margin(bottom = 12))
 
         content.addView(section("Planned toolchain"), margin(bottom = 5))
