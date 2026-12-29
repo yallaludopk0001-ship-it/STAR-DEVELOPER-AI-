@@ -380,12 +380,12 @@ class ChatActivity : Activity() {
             Toast.makeText(this, "Select a cloned project with the project button first.", Toast.LENGTH_LONG).show()
             return
         }
-        val match = Regex("(?s)\x60\x60\x60([\\w+#.-]*)\\s*\\n(.*?)\x60\x60\x60").find(raw)
+        val match = Regex("(?s)```([\\w+#.-]*)\\s*\\n(.*?)```").find(raw)
         if (match == null) {
             Toast.makeText(this, "This reply has no fenced code block to save.", Toast.LENGTH_LONG).show()
             return
         }
-        val code = match.groupValues[2].trimEnd() + "\\n"
+        val code = match.groupValues[2].trimEnd() + "\n"
         val pathInput = EditText(this).apply {
             hint = "Repository-relative path, e.g. app/src/Main.kt"
             setTextColor(Color.WHITE)
@@ -423,13 +423,13 @@ class ChatActivity : Activity() {
                 try { tools.readFile(path, 512 * 1024) } catch (_: Exception) { "[Existing file cannot be previewed as UTF-8 text]" }
             } else "[New file]"
             val preview = buildString {
-                append("PROJECT: ").append(folder).append("\\nFILE: ").append(proposal.path)
-                append("\\n\\n--- CURRENT CONTENT (first 6,000 chars) ---\\n")
+                append("PROJECT: ").append(folder).append("\nFILE: ").append(proposal.path)
+                append("\n\n--- CURRENT CONTENT (first 6,000 chars) ---\n")
                 append(oldText.take(6000))
-                append("\\n\\n--- PROPOSED CONTENT (first 6,000 chars) ---\\n")
+                append("\n\n--- PROPOSED CONTENT (first 6,000 chars) ---\n")
                 append(proposal.content.take(6000))
-                if (oldText.length > 6000 || proposal.content.length > 6000) append("\\n\\n[Preview truncated; full content remains subject to the 512 KB limit.]")
-                append("\\n\\nNo file has been changed yet.")
+                if (oldText.length > 6000 || proposal.content.length > 6000) append("\n\n[Preview truncated; full content remains subject to the 512 KB limit.]")
+                append("\n\nNo file has been changed yet.")
             }
             val scroll = ScrollView(this)
             scroll.addView(TextView(this).apply {
@@ -538,7 +538,7 @@ class ChatActivity : Activity() {
         var cursor = 0
         for (match in codePattern.findAll(raw)) {
             output.append(raw.substring(cursor, match.range.first))
-            val code = match.groupValues[2].trimEnd()
+        val code = match.groupValues[2].trimEnd() + "\n"
             val start = output.length
             output.append(code)
             val end = output.length
