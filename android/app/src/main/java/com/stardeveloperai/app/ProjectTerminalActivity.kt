@@ -98,6 +98,13 @@ class ProjectTerminalActivity : Activity() {
             setOnClickListener { output.text = ""; appendLine("Terminal cleared.") }
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
         root.addView(buttons, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        root.addView(Button(this).apply {
+            text = "DEVELOPMENT ENVIRONMENT  ·  GITHUB WORKSPACE"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackground(rounded(Color.rgb(67, 53, 119), 11))
+            setOnClickListener { startActivity(Intent(this@ProjectTerminalActivity, DevEnvironmentActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         setContentView(root)
         val relative = intent.getStringExtra("project_relative_dir")
         if (!relative.isNullOrBlank()) {
