@@ -351,7 +351,7 @@ class ChatActivity : Activity() {
             val output = StringBuilder()
             output.append("The user selected the locally cloned repository '").append(folder).append("'. ")
                 .append("Use the following project snapshot as context. You may propose edits but never claim files were changed. ")
-                .append("Return at most 12 files; ordinary code fences are not file proposals.\n")
+                .append("When asked to modify files, return each complete changed or new file in a separate fenced block tagged star-file. ")
             var included = 0
             for (entry in entries) {
                 if (included >= 8 || output.length >= 24000) break
@@ -381,17 +381,32 @@ class ChatActivity : Activity() {
             return
         }
         try {
-            val changes = WorkspaceAiPatchParser.parse(raw)
-            val allowed = setOf("kt", "java", "py", "kts", "gradle", "xml", "md", "json", "yml", "yaml", "toml", "txt", "properties")
-            changes.forEach { change ->
-                require(change.path.substringAfterLast('.', "").lowercase() in allowed) { "Unsupported file extension: ${change.path}" }
+        val changes = try { WorkspaceAiPatchParser.parse(raw) } catch (_: IllegalArgumentException) { emptyList() }
+        if (changes.isNotEmpty()) {
+            try {
+                val allowed = setOf("kt", "java", "py", "kts", "gradle", "xml", "md", "json", "yml", "yaml", "toml", "txt", "properties")
+                changes.forEach { change ->
+                    require(change.path.substringAfterLast('.', "").lowercase() in allowed) { "Unsupported file extension: ${change.path}" }
+                }
+                val tools = WorkspaceAiTools(java.io.File(filesDir, "star-runtime/workspace"), folder)
+                val proposals = tools.proposeWrites(changes.map { it.path to it.content })
+                showMultiFileReview(folder, tools, proposals)
+            } catch (error: Exception) {
+                AlertDialog.Builder(this).setTitle("Invalid project changes")
+                    .setMessage(error.message ?: "The AI file proposal is invalid.")
+                    .setPositiveButton("OK", null).show()
             }
-            val tools = WorkspaceAiTools(java.io.File(filesDir, "star-runtime/workspace"), folder)
-            val proposals = tools.proposeWrites(changes.map { it.path to it.content })
-            showMultiFileReview(folder, tools, proposals)
+            return
+        }
+            val allowed = setOf("kt", "java", "py", "kts", "gradle", "xml", "md", "json", "yml", "yaml", "toml", "txt", "properties")
+
+
+            }
+
+
+
             return
         } catch (_: IllegalArgumentException) {
-            // Fall through to the legacy single-file proposal.
         }
         val match = Regex("(?s)```([\\w+#.-]*)\\s*\\n(.*?)```").find(raw)
         if (match == null) {
