@@ -95,7 +95,7 @@ object ApiKeyStore {
             "groq" to "openai/gpt-oss-120b",
             "openai" to "gpt-4o-mini",
             "deepseek" to "deepseek-chat",
-            "gemini" to "gemini-3.8-flash"
+            "gemini" to "gemini-4-hydrogen"
         )
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString("model_$provider", defaults[provider]) ?: defaults[provider].orEmpty()
