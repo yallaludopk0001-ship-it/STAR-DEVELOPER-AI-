@@ -344,7 +344,7 @@ class MainActivity : Activity() {
         val labels = arrayOf(
             "AI Workspace", "Compare AI", "AI Code Editor", "Terminal",
             "Bug Fixer", "Project Memory", "Chat History", "File Analyzer",
-            "Analyze Image", "Export Project ZIP", "Backend Settings", "STAR CONNECT"
+            "Analyze Image", "Export Project ZIP", "Backend Settings", "STAR CONNECT",\n            "Manage AI Provider Keys", "Select AI Provider / Model"
         )
         AlertDialog.Builder(this).setTitle("STAR AI Tools")
             .setItems(labels) { _, which ->
@@ -360,7 +360,7 @@ class MainActivity : Activity() {
                     8 -> chooseImageToAnalyze()
                     9 -> exportProject()
                     10 -> showBackendSettings()
-                    11 -> startActivity(Intent(this, StarConnectActivity::class.java))
+                    11 -> startActivity(Intent(this, StarConnectActivity::class.java))\n                    12 -> showApiKeySettings()\n                    13 -> showActiveProviderSelector()
                 }
             }.show()
     }
@@ -674,6 +674,89 @@ class MainActivity : Activity() {
         row.addView(metric("System RAM", memoryStats.first, memoryStats.second, Color.rgb(151, 132, 255)),
             LinearLayout.LayoutParams(0, -2, 1f))
         return row
+    }
+
+    private fun showApiKeySettings() {
+        val providers = arrayOf("Groq", "OpenAI", "DeepSeek", "Google Gemini", "OpenRouter (Free Models)")
+        val ids = arrayOf("groq", "openai", "deepseek", "gemini", "openrouter")
+        val labels = providers.indices.map { index ->
+            providers[index] + if (ApiKeyStore.get(this, ids[index]).isNotBlank()) "  •  Saved" else "  •  Not added"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Manage AI Provider Keys")
+            .setItems(labels) { _, index ->
+                val keyField = EditText(this).apply {
+                    hint = "Paste your ${providers[index]} API key"
+                    setTextColor(Color.WHITE)
+                    setHintTextColor(muted)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    setSingleLine(true)
+                }
+                val existing = ApiKeyStore.get(this, ids[index])
+                if (existing.isNotBlank()) keyField.setText(existing)
+                AlertDialog.Builder(this)
+                    .setTitle(providers[index] + " API Key")
+                    .setMessage("The key is encrypted on this device. It is used only for requests sent to this provider.")
+                    .setView(keyField)
+                    .setNegativeButton("Cancel", null)
+                    .setNeutralButton("Remove") { _, _ ->
+                        ApiKeyStore.remove(this, ids[index])
+                        Toast.makeText(this, "API key removed", Toast.LENGTH_SHORT).show()
+                    }
+                    .setPositiveButton("Save") { _, _ ->
+                        val key = keyField.text.toString().trim()
+                        if (key.length < 12) {
+                            Toast.makeText(this, "Enter a valid API key", Toast.LENGTH_LONG).show()
+                        } else {
+                            ApiKeyStore.save(this, ids[index], key)
+                            Toast.makeText(this, "API key saved securely", Toast.LENGTH_SHORT).show()
+                        }
+                    }.show()
+            }.setNegativeButton("Close", null).show()
+    }
+
+    private fun showActiveProviderSelector() {
+        val ids = ApiKeyStore.savedProviders(this)
+        if (ids.isEmpty()) {
+            Toast.makeText(this, "Add an AI API key first.", Toast.LENGTH_LONG).show()
+            showApiKeySettings()
+            return
+        }
+        val names = mapOf("groq" to "Groq", "openai" to "OpenAI", "deepseek" to "DeepSeek", "gemini" to "Google Gemini", "openrouter" to "OpenRouter Free")
+        val current = ApiKeyStore.selectedProvider(this)
+        val labels = ids.map { (names[it] ?: it) + if (it == current) "  ✓ ACTIVE" else "" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Select Active AI Provider")
+            .setSingleChoiceItems(labels, ids.indexOf(current)) { dialog, which ->
+                val selected = ids[which]
+                ApiKeyStore.setActiveProvider(this, selected)
+                dialog.dismiss()
+                showModelSelector(selected)
+                Toast.makeText(this, (names[selected] ?: selected) + " is now active.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showModelSelector(provider: String) {
+        val models = when (provider) {
+            "openai" -> arrayOf("gpt-4o-mini", "gpt-4o")
+            "groq" -> arrayOf("openai/gpt-oss-120b", "llama-3.3-70b-versatile")
+            "deepseek" -> arrayOf("deepseek-chat", "deepseek-reasoner")
+            "openrouter" -> arrayOf("openrouter/free")
+            "gemini" -> arrayOf("gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+            else -> return
+        }
+        val current = ApiKeyStore.model(this, provider)
+        AlertDialog.Builder(this)
+            .setTitle("Select ${provider.uppercase()} Model")
+            .setSingleChoiceItems(models, models.indexOf(current).coerceAtLeast(0)) { dialog, which ->
+                ApiKeyStore.setModel(this, provider, models[which])
+                dialog.dismiss()
+                Toast.makeText(this, "Model saved: " + models[which], Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun showBackendSettings() {
