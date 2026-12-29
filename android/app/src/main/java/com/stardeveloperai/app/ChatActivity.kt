@@ -187,6 +187,7 @@ class ChatActivity : Activity() {
                     "groq" -> "https://api.groq.com/openai/v1/chat/completions"
                     "openai" -> "https://api.openai.com/v1/chat/completions"
                     "deepseek" -> "https://api.deepseek.com/chat/completions"
+                    "gemini" -> "https://generativelanguage.googleapis.com/v1beta/models/${ApiKeyStore.model(this@ChatActivity, provider)}:streamGenerateContent?alt=sse"
                     else -> backendUrl() + "/api/v1/chat/stream"
                 }
                 val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -196,13 +197,32 @@ class ChatActivity : Activity() {
                     doOutput = true
                     setRequestProperty("Accept", "text/event-stream")
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    if (direct) setRequestProperty("Authorization", "Bearer $key")
+                    if (direct && provider == "gemini") setRequestProperty("x-goog-api-key", key)
+                    else if (direct) setRequestProperty("Authorization", "Bearer $key")
                 }
                 val model = if (direct) ApiKeyStore.model(this@ChatActivity, provider) else ""
-                val request = if (direct) JSONObject().put("model", model).put("stream", true)
-                    .put("max_tokens", 2048).put("messages", JSONArray(requestMessages))
-                    else JSONObject().put("task_type", "coding").put("max_tokens", 2048)
+                val request = when {
+                    direct && provider == "gemini" -> {
+                        val contents = JSONArray()
+                        val systemText = requestMessages.filter { it.optString("role") == "system" }
+                            .joinToString("\n") { it.optString("content") }
+                        requestMessages.filter { it.optString("role") != "system" }.forEach { message ->
+                            val role = if (message.optString("role") == "assistant") "model" else "user"
+                            contents.put(JSONObject().put("role", role).put("parts",
+                                JSONArray().put(JSONObject().put("text", message.optString("content")))))
+                        }
+                        JSONObject().put("contents", contents)
+                            .put("generationConfig", JSONObject().put("maxOutputTokens", 2048))
+                            .apply {
+                                if (systemText.isNotBlank()) put("systemInstruction",
+                                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemText))))
+                            }
+                    }
+                    direct -> JSONObject().put("model", model).put("stream", true)
+                        .put("max_tokens", 2048).put("messages", JSONArray(requestMessages))
+                    else -> JSONObject().put("task_type", "coding").put("max_tokens", 2048)
                         .put("messages", JSONArray(requestMessages))
+                }
                 activeConnection = connection
                 connection.outputStream.use { it.write(request.toString().toByteArray(StandardCharsets.UTF_8)) }
                 val status = connection.responseCode
@@ -217,9 +237,20 @@ class ChatActivity : Activity() {
                             if (payload == "[DONE]") return@forEach
                             val event = JSONObject(payload)
                             if (event.has("error")) throw IllegalStateException(event.optString("error"))
-                            val delta = if (direct) event.optJSONArray("choices")?.optJSONObject(0)
-                                ?.optJSONObject("delta")?.optString("content", "") ?: ""
-                                else event.optString("delta", "")
+                            val delta = when {
+                                direct && provider == "gemini" -> {
+                                    val parts = event.optJSONArray("candidates")?.optJSONObject(0)
+                                        ?.optJSONObject("content")?.optJSONArray("parts")
+                                    buildString {
+                                        if (parts != null) for (partIndex in 0 until parts.length()) {
+                                            append(parts.optJSONObject(partIndex)?.optString("text", "").orEmpty())
+                                        }
+                                    }
+                                }
+                                direct -> event.optJSONArray("choices")?.optJSONObject(0)
+                                    ?.optJSONObject("delta")?.optString("content", "") ?: ""
+                                else -> event.optString("delta", "")
+                            }
                             if (delta.isNotEmpty()) {
                                 answer.append(delta)
                                 history.lastOrNull()?.takeIf { it.optString("role") == "assistant" }
