@@ -123,8 +123,8 @@ class ProjectTerminalActivity : Activity() {
             if (parts.isEmpty()) return
             val args = parts.drop(1)
             when (parts[0].lowercase()) {
-                "help" -> appendLine("help                 Show commands\nbuild                Request a paired-worker Gradle debug APK build\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\ngit-status <folder>  Show local Git repository status\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nmv <src> <dest>      Move or rename item\ncp <src> <dest>      Copy file or folder\nclear                Clear screen\n\nShared app workspace is used by Terminal and Development Environment. No unrestricted system shell is executed.")
-                "build" -> requestRemoteGradleBuild()
+                "help" -> appendLine("help                 Show commands\nbuild                Request a paired-worker Gradle debug APK build\ntest                 Request Android unit tests through the paired worker\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\ngit-status <folder>  Show local Git repository status\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nmv <src> <dest>      Move or rename item\ncp <src> <dest>      Copy file or folder\nclear                Clear screen\n\nShared app workspace is used by Terminal and Development Environment. No unrestricted system shell is executed.")
+                "build" -> requestRemoteGradleBuild()\n                "test" -> requestRemoteGradleUnitTests()
                 "git-status" -> {
                     val name = args.firstOrNull()
                     if (name.isNullOrBlank()) {
@@ -239,23 +239,34 @@ class ProjectTerminalActivity : Activity() {
      * Requests the fixed Gradle assembleDebug task from the paired Termux worker.
      * The worker still requires local YES approval before executing Gradle.
      */
-    private fun requestRemoteGradleBuild() {
+    private fun requestRemoteGradleBuild() =
+        requestRemoteGradleTask("gradle_assemble_debug", "Gradle assembleDebug APK build")
+
+    private fun requestRemoteGradleUnitTests() =
+        requestRemoteGradleTask("gradle_unit_tests", "Android unit tests")
+
+    /**
+     * Queue one fixed Gradle action on the paired worker. The user explicitly
+     * starts this operation in the app and authenticates before it is queued.
+     * No arbitrary terminal input is forwarded to the worker.
+     */
+    private fun requestRemoteGradleTask(action: String, label: String) {
         val tokenInput = EditText(this).apply {
             hint = "Remote Agent Admin Token"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
         AlertDialog.Builder(this)
-            .setTitle("Authorize Android Build")
-            .setMessage("Enter the backend Remote Agent Admin Token. The paired Termux worker will ask for a second YES approval before running Gradle.")
+            .setTitle("Authorize $label")
+            .setMessage("Enter the backend Remote Agent Admin Token. Only the fixed $label task will be queued; arbitrary shell commands are not accepted.")
             .setView(tokenInput)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Queue Build") { _, _ ->
+            .setPositiveButton("Queue task") { _, _ ->
                 val token = tokenInput.text.toString().trim()
                 if (token.length < 32) {
-                    appendLine("Build not queued: admin token must be at least 32 characters.")
+                    appendLine("Task not queued: admin token must be at least 32 characters.")
                 } else {
-                    appendLine("Requesting Gradle assembleDebug from paired Termux worker...")
+                    appendLine("Requesting $label from paired worker...")
                     Thread {
                         try {
                             val base = getSharedPreferences("star_backend_settings", MODE_PRIVATE)
@@ -264,12 +275,12 @@ class ProjectTerminalActivity : Activity() {
                                 ?.takeIf { it.isNotBlank() } ?: BuildConfig.BACKEND_BASE_URL
                             val queued = remoteAgentRequest(
                                 URL("$base/api/v1/remote-agent/tasks"), "POST", token,
-                                JSONObject().put("action", "gradle_assemble_debug")
+                                JSONObject().put("action", action)
                                     .put("relative_directory", "android")
                                     .put("relative_path", "").toString()
                             )
                             val taskId = queued.getString("task_id")
-                            runOnUiThread { appendLine("Build task queued: $taskId. Approve it in the Termux prompt.") }
+                            runOnUiThread { appendLine("Task queued: $taskId. Waiting for paired worker...") }
                             val deadline = System.currentTimeMillis() + 16 * 60 * 1000L
                             var finished = false
                             while (System.currentTimeMillis() < deadline && !finished) {
@@ -280,24 +291,24 @@ class ProjectTerminalActivity : Activity() {
                                 when (status.optString("status")) {
                                     "succeeded" -> {
                                         runOnUiThread {
-                                            appendLine("GRADLE BUILD SUCCEEDED")
+                                            appendLine("$label SUCCEEDED")
                                             appendLine(status.optString("result").takeLast(10000))
-                                            appendLine("APK output: android/app/build/outputs/apk/debug/ on the Termux project.")
+                                            if (action == "gradle_assemble_debug") appendLine("APK output: android/app/build/outputs/apk/debug/ on the paired worker.")
                                         }
                                         finished = true
                                     }
                                     "failed" -> {
                                         runOnUiThread {
-                                            appendLine("GRADLE BUILD FAILED / REJECTED")
+                                            appendLine("$label FAILED")
                                             appendLine(status.optString("error").takeLast(10000))
                                         }
                                         finished = true
                                     }
                                 }
                             }
-                            if (!finished) runOnUiThread { appendLine("Build status timed out in the app. Check Termux before retrying.") }
+                            if (!finished) runOnUiThread { appendLine("Task status timed out in the app. Check the paired worker before retrying.") }
                         } catch (e: Exception) {
-                            runOnUiThread { appendLine("Remote build error: " + (e.message ?: "connection failed")) }
+                            runOnUiThread { appendLine("Remote task error: " + (e.message ?: "connection failed")) }
                         }
                     }.start()
                 }
