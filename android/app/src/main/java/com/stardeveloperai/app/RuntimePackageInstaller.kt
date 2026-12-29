@@ -7,6 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.HashSet
 import java.util.zip.ZipInputStream
 
 /**
@@ -116,23 +117,34 @@ internal object RuntimePackageInstaller {
         error("Runtime download redirect limit reached")
     }
 
-    private fun extractSafely(zipFile: File, destination: File, maxBytes: Long, maxEntries: Int) {
+    internal fun extractSafely(zipFile: File, destination: File, maxBytes: Long, maxEntries: Int) {
         var extracted = 0L
         var entries = 0
+        val seenPaths = HashSet<String>()
         ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 entries++
                 check(entries <= maxEntries) { "Archive contains too many entries" }
                 check(entry.name.isNotBlank() && entry.name != ".") { "Archive contains an empty path" }
+                check(!entry.name.contains('\\') && !entry.name.contains('\u0000')) {
+                    "Archive contains an invalid path character"
+                }
+                check(entry.name.trimEnd('/') != ".star-installed") {
+                    "Archive cannot provide the installer-owned marker"
+                }
                 val output = File(destination, entry.name).canonicalFile
                 val root = destination.canonicalFile
                 check(output != root && output.path.startsWith(root.path + File.separator)) {
                     "Archive contains an unsafe path"
                 }
+                val relativePath = output.relativeTo(root).path
+                check(seenPaths.add(relativePath)) { "Archive contains duplicate paths" }
                 if (entry.isDirectory) {
+                    check(!output.exists() || output.isDirectory) { "Archive path changes from file to directory" }
                     check(output.mkdirs() || output.isDirectory) { "Cannot create archive directory" }
                 } else {
+                    check(!output.exists() || output.isFile) { "Archive path changes from directory to file" }
                     check(output.parentFile?.mkdirs() == true || output.parentFile?.isDirectory == true) {
                         "Cannot create archive parent directory"
                     }
