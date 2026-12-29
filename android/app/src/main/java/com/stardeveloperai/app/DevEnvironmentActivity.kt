@@ -270,16 +270,27 @@ class DevEnvironmentActivity : Activity() {
             Toast.makeText(this, "Enter the repository folder name.", Toast.LENGTH_SHORT).show()
             return
         }
+        status.text = buildStatus() + "\n\nChecking repository status for: " + name
+        Toast.makeText(this, "Checking repository...", Toast.LENGTH_SHORT).show()
         gitExecutor.execute {
             try {
                 val result = GitWorkspace.status(workspacePath, name)
-                val details = "Repository status\nBranch: ${result.branch ?: "detached"}\n" +
+                val details = "Repository status\nFolder: $name\nBranch: ${result.branch ?: "detached"}\n" +
                     "Clean: ${result.clean}\nAdded: ${result.added}\nChanged: ${result.changed}\n" +
                     "Removed: ${result.removed}\nUntracked: ${result.untracked}"
-                runOnUiThread { status.text = buildStatus() + "\n\n" + details }
+                runOnUiThread {
+                    status.text = buildStatus() + "\n\n" + details
+                    Toast.makeText(this, "Repository status loaded.", Toast.LENGTH_LONG).show()
+                }
             } catch (error: Exception) {
                 runOnUiThread {
-                    status.text = buildStatus() + "\n\nGit status unavailable: " + (error.message ?: "Unknown error")
+                    val reason = error.message ?: "Unknown error"
+                    val folder = File(workspacePath, name)
+                    val hint = if (folder.exists() && !File(folder, ".git").isDirectory) {
+                        "\nThe folder exists, but it is not a Git repository. Clone into a different folder name or remove the incomplete folder from the app workspace."
+                    } else ""
+                    status.text = buildStatus() + "\n\nGit status unavailable: " + reason + hint
+                    Toast.makeText(this, "Git status unavailable: " + reason, Toast.LENGTH_LONG).show()
                 }
             }
         }
