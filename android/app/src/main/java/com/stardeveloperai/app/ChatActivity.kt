@@ -28,6 +28,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -229,6 +230,7 @@ class ChatActivity : Activity() {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         renderMessage(answerBubble, finalAnswer)
+                        offerWorkspaceChanges(finalAnswer)
                         finishSending()
                     }
                 }
@@ -248,6 +250,70 @@ class ChatActivity : Activity() {
             } finally {
                 activeConnection?.disconnect()
             }
+        }
+    }
+
+    /**
+     * Offers explicit, reviewable AI file changes. No repository file is modified
+     * until the user confirms the complete proposal in the approval dialog.
+     */
+    private fun offerWorkspaceChanges(answer: String) {
+        val changes = try {
+            WorkspaceAiPatchParser.parse(answer)
+        } catch (_: IllegalArgumentException) {
+            return
+        } catch (_: Exception) {
+            return
+        }
+        val workspace = File(filesDir, "STARProjects")
+        val repositories = workspace.listFiles()
+            ?.filter { it.isDirectory && File(it, ".git").isDirectory }
+            ?.sortedBy { it.name.lowercase() }
+            .orEmpty()
+        if (repositories.isEmpty()) {
+            Toast.makeText(this, "AI نے multi-file تبدیلیاں تجویز کی ہیں۔ پہلے Development Environment میں repository clone کریں۔", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("AI file changes detected")
+            .setMessage("AI نے ${changes.size} فائلوں کے لیے تبدیلیاں تیار کی ہیں۔ کس cloned project کا جائزہ لینا ہے؟")
+            .setItems(repositories.map { it.name }.toTypedArray()) { _, which ->
+                reviewWorkspaceChanges(workspace, repositories[which], changes)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun reviewWorkspaceChanges(
+        workspace: File,
+        repository: File,
+        changes: List<WorkspaceAiPatchParser.Change>
+    ) {
+        try {
+            val tools = WorkspaceAiTools(workspace, repository.name)
+            val proposals = tools.proposeWrites(changes.map { it.path to it.content })
+            val summary = proposals.joinToString("\\n") { proposal ->
+                "• ${proposal.path} — " + if (proposal.previousSha256 == null) "NEW FILE" else "MODIFY EXISTING"
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Review AI changes")
+                .setMessage("Project: ${repository.name}\\n\\n${summary}\\n\\nکسی فائل میں تبدیلی آپ کی منظوری کے بغیر نہیں ہوگی۔")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("APPROVE & APPLY") { _, _ ->
+                    try {
+                        var applied = 0
+                        for (proposal in proposals) {
+                            tools.applyProposal(proposal)
+                            applied++
+                        }
+                        Toast.makeText(this, "$applied فائلوں کی تبدیلی لاگو ہو گئی۔", Toast.LENGTH_LONG).show()
+                    } catch (error: Exception) {
+                        Toast.makeText(this, "جزوی عمل: ${error.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "AI changes review نہیں ہو سکا: ${error.message}", Toast.LENGTH_LONG).show()
         }
     }
 
