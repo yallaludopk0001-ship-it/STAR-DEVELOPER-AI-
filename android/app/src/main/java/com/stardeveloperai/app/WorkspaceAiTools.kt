@@ -72,15 +72,28 @@ internal class WorkspaceAiTools(
     /** Applies a previously reviewed proposal, refusing if the file changed since proposal creation. */
     fun applyProposal(proposal: Proposal) {
         val file = resolve(proposal.path)
+        check(!file.isDirectory) { "A directory cannot be replaced by a file" }
         val current = if (file.isFile) sha256(file.readBytes()) else null
         check(current == proposal.previousSha256) { "File changed after proposal; review a fresh proposal" }
         require(proposal.content.toByteArray(Charsets.UTF_8).size <= MAX_WRITE_BYTES)
         check(file.parentFile.mkdirs() || file.parentFile.isDirectory) { "Cannot create parent directory" }
         val temp = File(file.parentFile, file.name + ".star-agent-tmp")
+        val backup = File(file.parentFile, file.name + ".star-agent-backup")
         try {
+            check(!temp.exists() && !backup.exists()) { "A previous file operation needs cleanup" }
             temp.writeText(proposal.content, Charsets.UTF_8)
-            if (file.exists() && !file.delete()) error("Cannot replace original file")
-            if (!temp.renameTo(file)) error("Cannot atomically install proposed file")
+            if (file.exists()) {
+                check(file.renameTo(backup)) { "Cannot safely stage the original file" }
+            }
+            if (!temp.renameTo(file)) {
+                if (backup.exists() && !backup.renameTo(file)) {
+                    error("Install failed and original file could not be restored; backup remains at ${backup.name}")
+                }
+                error("Cannot install proposed file; original content was preserved")
+            }
+            if (backup.exists() && !backup.delete()) {
+                // New file is installed; leave the backup rather than risking the saved file.
+            }
         } finally {
             if (temp.exists()) temp.delete()
         }
