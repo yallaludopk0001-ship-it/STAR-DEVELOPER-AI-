@@ -800,7 +800,7 @@ class MainActivity : Activity() {
             "openai" -> arrayOf("gpt-4o-mini", "gpt-4o")
             "groq" -> arrayOf("openai/gpt-oss-120b", "llama-3.3-70b-versatile")
             "deepseek" -> arrayOf("deepseek-chat", "deepseek-reasoner")
-            "gemini" -> arrayOf("gemini-3.8-flash", "gemini-3.5-flash-lite")
+            "gemini" -> arrayOf("gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite")
             else -> return
         }
         val current = ApiKeyStore.model(this, provider)
