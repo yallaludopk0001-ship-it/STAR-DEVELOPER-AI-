@@ -351,7 +351,7 @@ class ChatActivity : Activity() {
             val output = StringBuilder()
             output.append("The user selected the locally cloned repository '").append(folder).append("'. ")
                 .append("Use the following project snapshot as context. You may propose edits but never claim files were changed. ")
-                .append("When asked to modify files, return every new or changed file in fenced blocks tagged star-file. Each block starts with path: repository/relative/file.ext on its own first line, followed by complete new file content. Return at most 12 files; ordinary code fences are not file proposals.\\n")
+                .append("Return at most 12 files; ordinary code fences are not file proposals.\n")
             var included = 0
             for (entry in entries) {
                 if (included >= 8 || output.length >= 24000) break
@@ -393,7 +393,7 @@ class ChatActivity : Activity() {
         } catch (_: IllegalArgumentException) {
             // Fall through to the legacy single-file proposal.
         }
-        val match = Regex("(?s)\x60\x60\x60([\\w+#.-]*)\\s*\\n(.*?)\x60\x60\x60").find(raw)
+        val match = Regex("(?s)```([\\w+#.-]*)\\s*\\n(.*?)```").find(raw)
         if (match == null) {
             Toast.makeText(this, "This reply has no fenced code block to save.", Toast.LENGTH_LONG).show()
             return
@@ -425,19 +425,19 @@ class ChatActivity : Activity() {
     private fun showMultiFileReview(folder: String, tools: WorkspaceAiTools, proposals: List<WorkspaceAiTools.Proposal>) {
         val workspace = java.io.File(filesDir, "star-runtime/workspace")
         val preview = buildString {
-            append("PROJECT: ").append(folder).append("\\nFILES TO CHANGE: ").append(proposals.size)
+            append("PROJECT: ").append(folder).append("\nFILES TO CHANGE: ").append(proposals.size)
             proposals.forEach { proposal ->
                 val target = java.io.File(java.io.File(workspace, folder), proposal.path)
                 val oldText = if (target.isFile) {
                     try { tools.readFile(proposal.path, 512 * 1024) }
                     catch (_: Exception) { "[Existing file cannot be previewed as UTF-8 text]" }
                 } else "[New file]"
-                append("\\n\\n========== ").append(proposal.path).append(" ==========")
-                append("\\n--- CURRENT ---\\n").append(oldText.take(2500))
-                append("\\n--- PROPOSED ---\\n").append(proposal.content.take(2500))
-                if (oldText.length > 2500 || proposal.content.length > 2500) append("\\n[Preview truncated.]")
+                append("\n\n========== ").append(proposal.path).append(" ==========")
+                append("\n--- CURRENT ---\n").append(oldText.take(2500))
+                append("\n--- PROPOSED ---\n").append(proposal.content.take(2500))
+                if (oldText.length > 2500 || proposal.content.length > 2500) append("\n[Preview truncated.]")
             }
-            append("\\n\\nNo file has been changed yet.")
+            append("\n\nNo file has been changed yet.")
         }
         val scrollView = ScrollView(this)
         scrollView.addView(TextView(this).apply {
