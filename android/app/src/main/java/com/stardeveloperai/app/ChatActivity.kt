@@ -350,8 +350,8 @@ class ChatActivity : Activity() {
             val entries = tools.listFiles(250).filter { !it.directory && it.path.substringAfterLast('.', "").lowercase() in allowed }
             val output = StringBuilder()
             output.append("The user selected the locally cloned repository '").append(folder).append("'. ")
-                .append("Use the following read-only project snapshot as context. Do not claim to have changed files; ")
-                .append("this chat integration currently provides read-only context only.\n")
+                .append("Use the following project snapshot as context. You may propose edits but never claim files were changed. ")
+                .append("When asked to modify files, return every new or changed file in fenced blocks tagged star-file. Each block starts with path: repository/relative/file.ext on its own first line, followed by complete new file content. Return at most 12 files; ordinary code fences are not file proposals.\\n")
             var included = 0
             for (entry in entries) {
                 if (included >= 8 || output.length >= 24000) break
@@ -380,7 +380,20 @@ class ChatActivity : Activity() {
             Toast.makeText(this, "Select a cloned project with the project button first.", Toast.LENGTH_LONG).show()
             return
         }
-        val match = Regex("(?s)```([\\w+#.-]*)\\s*\\n(.*?)```").find(raw)
+        try {
+            val changes = WorkspaceAiPatchParser.parse(raw)
+            val allowed = setOf("kt", "java", "py", "kts", "gradle", "xml", "md", "json", "yml", "yaml", "toml", "txt", "properties")
+            changes.forEach { change ->
+                require(change.path.substringAfterLast('.', "").lowercase() in allowed) { "Unsupported file extension: ${change.path}" }
+            }
+            val tools = WorkspaceAiTools(java.io.File(filesDir, "star-runtime/workspace"), folder)
+            val proposals = tools.proposeWrites(changes.map { it.path to it.content })
+            showMultiFileReview(folder, tools, proposals)
+            return
+        } catch (_: IllegalArgumentException) {
+            // Fall through to the legacy single-file proposal.
+        }
+        val match = Regex("(?s)\x60\x60\x60([\\w+#.-]*)\\s*\\n(.*?)\x60\x60\x60").find(raw)
         if (match == null) {
             Toast.makeText(this, "This reply has no fenced code block to save.", Toast.LENGTH_LONG).show()
             return
@@ -406,6 +419,52 @@ class ChatActivity : Activity() {
                     return@setPositiveButton
                 }
                 previewWorkspaceProposal(folder, path, code)
+            }.show()
+    }
+
+    private fun showMultiFileReview(folder: String, tools: WorkspaceAiTools, proposals: List<WorkspaceAiTools.Proposal>) {
+        val workspace = java.io.File(filesDir, "star-runtime/workspace")
+        val preview = buildString {
+            append("PROJECT: ").append(folder).append("\\nFILES TO CHANGE: ").append(proposals.size)
+            proposals.forEach { proposal ->
+                val target = java.io.File(java.io.File(workspace, folder), proposal.path)
+                val oldText = if (target.isFile) {
+                    try { tools.readFile(proposal.path, 512 * 1024) }
+                    catch (_: Exception) { "[Existing file cannot be previewed as UTF-8 text]" }
+                } else "[New file]"
+                append("\\n\\n========== ").append(proposal.path).append(" ==========")
+                append("\\n--- CURRENT ---\\n").append(oldText.take(2500))
+                append("\\n--- PROPOSED ---\\n").append(proposal.content.take(2500))
+                if (oldText.length > 2500 || proposal.content.length > 2500) append("\\n[Preview truncated.]")
+            }
+            append("\\n\\nNo file has been changed yet.")
+        }
+        val scrollView = ScrollView(this)
+        scrollView.addView(TextView(this).apply {
+            text = preview
+            textSize = 11f
+            setTextColor(Color.rgb(225, 231, 247))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            typeface = Typeface.MONOSPACE
+            textIsSelectable = true
+        })
+        AlertDialog.Builder(this)
+            .setTitle("Review ${proposals.size} file changes")
+            .setView(scrollView)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("APPROVE ALL & SAVE") { _, _ ->
+                try {
+                    proposals.forEach { proposal ->
+                        val fresh = tools.proposeWrite(proposal.path, proposal.content)
+                        check(fresh.previousSha256 == proposal.previousSha256) { "File changed after preview: ${proposal.path}" }
+                    }
+                    proposals.forEach { tools.applyProposal(it) }
+                    Toast.makeText(this, "Saved ${proposals.size} project files.", Toast.LENGTH_LONG).show()
+                } catch (error: Exception) {
+                    AlertDialog.Builder(this).setTitle("Changes may be incomplete")
+                        .setMessage(error.message ?: "The file change set could not be applied.")
+                        .setPositiveButton("OK", null).show()
+                }
             }.show()
     }
 
@@ -508,7 +567,7 @@ class ChatActivity : Activity() {
                 leftMargin = dp(4)
             })
             val saveCode = TextView(this).apply {
-                this.text = "Save code to project"
+                this.text = "Save AI changes to project"
                 textSize = 11f
                 setTextColor(Color.rgb(119, 220, 190))
                 setPadding(dp(12), dp(7), dp(12), dp(7))
