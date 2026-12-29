@@ -734,8 +734,8 @@ class MainActivity : Activity() {
     }
 
     private fun showApiKeySettings() {
-        val providers = arrayOf("Groq", "OpenAI", "DeepSeek", "Google Gemini")
-        val ids = arrayOf("groq", "openai", "deepseek", "gemini")
+        val providers = arrayOf("Groq", "OpenAI", "DeepSeek", "Google Gemini", "OpenRouter (Free Models)")
+        val ids = arrayOf("groq", "openai", "deepseek", "gemini", "openrouter")
         val labels = providers.indices.map { index ->
             providers[index] + if (ApiKeyStore.get(this, ids[index]).isNotBlank()) "  •  Saved" else "  •  Not added"
         }.toTypedArray()
@@ -779,7 +779,7 @@ class MainActivity : Activity() {
             showApiKeySettings()
             return
         }
-        val names = mapOf("groq" to "Groq", "openai" to "OpenAI", "deepseek" to "DeepSeek", "gemini" to "Google Gemini")
+        val names = mapOf("groq" to "Groq", "openai" to "OpenAI", "deepseek" to "DeepSeek", "gemini" to "Google Gemini", "openrouter" to "OpenRouter Free")
         val current = ApiKeyStore.selectedProvider(this)
         val labels = ids.map { (names[it] ?: it) + if (it == current) "  ✓ ACTIVE" else "" }.toTypedArray()
         AlertDialog.Builder(this)
@@ -800,6 +800,7 @@ class MainActivity : Activity() {
             "openai" -> arrayOf("gpt-4o-mini", "gpt-4o")
             "groq" -> arrayOf("openai/gpt-oss-120b", "llama-3.3-70b-versatile")
             "deepseek" -> arrayOf("deepseek-chat", "deepseek-reasoner")
+            "openrouter" -> arrayOf("openrouter/free")
             "gemini" -> arrayOf("gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite")
             else -> return
         }
@@ -1764,6 +1765,7 @@ class MainActivity : Activity() {
                     "groq" -> "https://api.groq.com/openai/v1/chat/completions"
                     "openai" -> "https://api.openai.com/v1/chat/completions"
                     "deepseek" -> "https://api.deepseek.com/chat/completions"
+                    "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
                     else -> backendBaseUrl().removeSuffix("/") + "/api/v1/chat/stream"
                 }
                 val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -1779,6 +1781,7 @@ class MainActivity : Activity() {
                     "groq" -> "openai/gpt-oss-120b"
                     "openai" -> "gpt-4o-mini"
                     "deepseek" -> "deepseek-chat"
+                    "openrouter" -> ApiKeyStore.model(this@MainActivity, provider)
                     else -> ""
                 }
                 val request = if (direct) JSONObject().put("model", model).put("stream", true)
