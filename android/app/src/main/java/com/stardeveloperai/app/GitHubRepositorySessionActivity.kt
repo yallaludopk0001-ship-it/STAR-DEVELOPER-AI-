@@ -253,7 +253,13 @@ class GitHubRepositorySessionActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle(fullName)
             .setMessage((if (description.isBlank()) "" else "$description\n\n") + details)
-            .setNegativeButton("Close", null)
+            .setNegativeButton("PROJECT FILES") { _, _ ->
+                if (local.isDirectory) {
+                    startActivity(android.content.Intent(this, ProjectFileBrowserActivity::class.java).putExtra(ProjectFileBrowserActivity.EXTRA_FOLDER, folderName))
+                } else {
+                    Toast.makeText(this, "Clone this repository before opening its files.", Toast.LENGTH_LONG).show()
+                }
+            }
             .setNeutralButton(if (local.isDirectory) "CHECK LOCAL STATUS" else "CLONE TO WORKSPACE") { _, _ ->
                 if (local.isDirectory) {
                     try {
