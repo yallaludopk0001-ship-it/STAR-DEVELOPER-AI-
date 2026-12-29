@@ -373,6 +373,94 @@ class ChatActivity : Activity() {
         }
     }
 
+    /** Build a proposal from an assistant code block; saving always requires explicit approval. */
+    private fun showSaveCodeProposal(raw: String) {
+        val folder = selectedProjectFolder
+        if (folder.isNullOrBlank()) {
+            Toast.makeText(this, "Select a cloned project with the project button first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val match = Regex("(?s)\x60\x60\x60([\\w+#.-]*)\\s*\\n(.*?)\x60\x60\x60").find(raw)
+        if (match == null) {
+            Toast.makeText(this, "This reply has no fenced code block to save.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val code = match.groupValues[2].trimEnd() + "\\n"
+        val pathInput = EditText(this).apply {
+            hint = "Repository-relative path, e.g. app/src/Main.kt"
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            setSingleLine(true)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(panel, 12)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Choose destination file")
+            .setMessage("Only the first code block from this reply will be used. Nothing is written until you review and approve it.")
+            .setView(pathInput)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("PREVIEW") { _, _ ->
+                val path = pathInput.text.toString().trim()
+                if (path.isBlank()) {
+                    Toast.makeText(this, "Enter a file path.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                previewWorkspaceProposal(folder, path, code)
+            }.show()
+    }
+
+    private fun previewWorkspaceProposal(folder: String, path: String, code: String) {
+        try {
+            val workspace = java.io.File(filesDir, "star-runtime/workspace")
+            val tools = WorkspaceAiTools(workspace, folder)
+            val allowed = setOf("kt", "java", "py", "kts", "gradle", "xml", "md", "json", "yml", "yaml", "toml", "txt", "properties")
+            require(path.substringAfterLast('.', "").lowercase() in allowed) {
+                "Only supported text/source file extensions can be changed."
+            }
+            val proposal = tools.proposeWrite(path, code)
+            val target = java.io.File(java.io.File(workspace, folder), path)
+            val oldText = if (target.isFile) {
+                try { tools.readFile(path, 512 * 1024) } catch (_: Exception) { "[Existing file cannot be previewed as UTF-8 text]" }
+            } else "[New file]"
+            val preview = buildString {
+                append("PROJECT: ").append(folder).append("\\nFILE: ").append(proposal.path)
+                append("\\n\\n--- CURRENT CONTENT (first 6,000 chars) ---\\n")
+                append(oldText.take(6000))
+                append("\\n\\n--- PROPOSED CONTENT (first 6,000 chars) ---\\n")
+                append(proposal.content.take(6000))
+                if (oldText.length > 6000 || proposal.content.length > 6000) append("\\n\\n[Preview truncated; full content remains subject to the 512 KB limit.]")
+                append("\\n\\nNo file has been changed yet.")
+            }
+            val scroll = ScrollView(this)
+            scroll.addView(TextView(this).apply {
+                text = preview
+                textSize = 12f
+                setTextColor(Color.rgb(225, 231, 247))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                typeface = Typeface.MONOSPACE
+                textIsSelectable = true
+            })
+            AlertDialog.Builder(this)
+                .setTitle("Review file change")
+                .setView(scroll)
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("APPROVE & SAVE") { _, _ ->
+                    try {
+                        tools.applyProposal(proposal)
+                        Toast.makeText(this, "Saved ${proposal.path}", Toast.LENGTH_LONG).show()
+                    } catch (error: Exception) {
+                        AlertDialog.Builder(this).setTitle("File was not saved")
+                            .setMessage(error.message ?: "The proposal could not be applied.")
+                            .setPositiveButton("OK", null).show()
+                    }
+                }.show()
+        } catch (error: Exception) {
+            AlertDialog.Builder(this).setTitle("Cannot create proposal")
+                .setMessage(error.message ?: "The file proposal is invalid.")
+                .setPositiveButton("OK", null).show()
+        }
+    }
+
     private fun finishSending() {
         waitingForReply = false
         sendButton.isEnabled = true
@@ -419,6 +507,19 @@ class ChatActivity : Activity() {
                 gravity = Gravity.START
                 leftMargin = dp(4)
             })
+            val saveCode = TextView(this).apply {
+                this.text = "Save code to project"
+                textSize = 11f
+                setTextColor(Color.rgb(119, 220, 190))
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showSaveCodeProposal(bubble.contentDescription?.toString().orEmpty()) }
+            }
+            line.addView(saveCode, LinearLayout.LayoutParams(-2, -2).apply {
+                gravity = Gravity.START
+                leftMargin = dp(4)
+            })
         }
         renderMessage(bubble, text)
         transcript.addView(line, LinearLayout.LayoutParams(-1, -2))
@@ -431,6 +532,7 @@ class ChatActivity : Activity() {
      * This deliberately avoids network-loaded syntax highlighters in the chat screen.
      */
     private fun renderMessage(view: TextView, raw: String) {
+        view.contentDescription = raw
         val codePattern = Regex("(?s)```([\\w+#.-]*)\\s*\\n(.*?)```")
         val output = android.text.SpannableStringBuilder()
         var cursor = 0
