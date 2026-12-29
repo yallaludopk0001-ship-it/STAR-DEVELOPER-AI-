@@ -71,6 +71,14 @@ def _connect() -> sqlite3.Connection:
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_remote_agent_queue ON remote_agent_tasks(status, created_at)"
     )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS remote_agent_heartbeat (
+            worker_id TEXT PRIMARY KEY,
+            last_seen REAL NOT NULL
+        )
+        """
+    )
     return connection
 
 
@@ -99,6 +107,32 @@ class TaskResult(BaseModel):
     status: Literal["succeeded", "failed"]
     result: str = Field(default="", max_length=MAX_RESULT_CHARS)
     error: str = Field(default="", max_length=2000)
+
+
+@router.get("/worker/status")
+async def get_worker_status(
+    x_remote_agent_admin_token: str | None = Header(default=None),
+):
+    """Report whether the paired worker has polled the queue recently."""
+    _check_secret(x_remote_agent_admin_token, "REMOTE_AGENT_ADMIN_TOKEN")
+    connection = _connect()
+    try:
+        row = connection.execute(
+            "SELECT last_seen FROM remote_agent_heartbeat WHERE worker_id=?",
+            ("paired-worker",),
+        ).fetchone()
+    finally:
+        connection.close()
+    last_seen = float(row["last_seen"]) if row else None
+    age = max(0, int(time.time() - last_seen)) if last_seen is not None else None
+    connected = age is not None and age <= 30
+    return {
+        "connected": connected,
+        "status": "connected" if connected else "disconnected",
+        "last_seen": last_seen,
+        "seconds_since_last_seen": age,
+        "threshold_seconds": 30,
+    }
 
 
 @router.post("/tasks", status_code=202)
@@ -137,6 +171,11 @@ async def claim_next_task(
     now = time.time()
     connection = _connect()
     try:
+        connection.execute(
+            "INSERT INTO remote_agent_heartbeat(worker_id, last_seen) VALUES (?, ?) "
+            "ON CONFLICT(worker_id) DO UPDATE SET last_seen=excluded.last_seen",
+            ("paired-worker", now),
+        )
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(
             "UPDATE remote_agent_tasks SET status='queued', claimed_at=NULL, lease_until=NULL "
