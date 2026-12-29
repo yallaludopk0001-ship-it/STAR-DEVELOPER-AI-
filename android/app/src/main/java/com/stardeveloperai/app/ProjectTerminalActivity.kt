@@ -18,6 +18,7 @@ import android.text.InputType
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.SocketTimeoutException
 import java.io.File
 
 class ProjectTerminalActivity : Activity() {
@@ -302,9 +303,14 @@ class ProjectTerminalActivity : Activity() {
                             var finished = false
                             while (System.currentTimeMillis() < deadline && !finished) {
                                 Thread.sleep(2500)
-                                val status = remoteAgentRequest(
-                                    URL("$base/api/v1/remote-agent/tasks/$taskId"), "GET", token, null
-                                )
+                                val status = try {
+                                    remoteAgentRequest(
+                                        URL("$base/api/v1/remote-agent/tasks/$taskId"), "GET", token, null
+                                    )
+                                } catch (timeout: SocketTimeoutException) {
+                                    runOnUiThread { appendLine("Status check timed out; task $taskId remains queued/running. Retrying...") }
+                                    continue
+                                }
                                 when (status.optString("status")) {
                                     "succeeded" -> {
                                         runOnUiThread {
@@ -323,7 +329,7 @@ class ProjectTerminalActivity : Activity() {
                                     }
                                 }
                             }
-                            if (!finished) runOnUiThread { appendLine("Task status timed out in the app. Check the paired worker before retrying.") }
+                            if (!finished) runOnUiThread { appendLine("Task wait limit reached. Task ID: $taskId. The worker may still be running; check worker status and task history before retrying.") }
                         } catch (e: Exception) {
                             runOnUiThread { appendLine("Remote task error: " + (e.message ?: "connection failed")) }
                         }
