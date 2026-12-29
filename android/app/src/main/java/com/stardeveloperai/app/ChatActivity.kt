@@ -352,6 +352,8 @@ class ChatActivity : Activity() {
             output.append("The user selected the locally cloned repository '").append(folder).append("'. ")
                 .append("Use the following project snapshot as context. You may propose edits but never claim files were changed. ")
                 .append("When asked to modify files, return each complete changed or new file in a separate fenced block tagged star-file. ")
+                .append("Each block starts with path: repository/relative/file.ext on its first line, then a newline and the complete new file content. ")
+                .append("Return at most 12 files. Ordinary code fences are not file proposals.\\n")
             var included = 0
             for (entry in entries) {
                 if (included >= 8 || output.length >= 24000) break
@@ -380,13 +382,14 @@ class ChatActivity : Activity() {
             Toast.makeText(this, "Select a cloned project with the project button first.", Toast.LENGTH_LONG).show()
             return
         }
-        try {
         val changes = try { WorkspaceAiPatchParser.parse(raw) } catch (_: IllegalArgumentException) { emptyList() }
         if (changes.isNotEmpty()) {
             try {
                 val allowed = setOf("kt", "java", "py", "kts", "gradle", "xml", "md", "json", "yml", "yaml", "toml", "txt", "properties")
                 changes.forEach { change ->
-                    require(change.path.substringAfterLast('.', "").lowercase() in allowed) { "Unsupported file extension: ${change.path}" }
+                    require(change.path.substringAfterLast('.', "").lowercase() in allowed) {
+                        "Unsupported file extension: ${change.path}"
+                    }
                 }
                 val tools = WorkspaceAiTools(java.io.File(filesDir, "star-runtime/workspace"), folder)
                 val proposals = tools.proposeWrites(changes.map { it.path to it.content })
@@ -398,22 +401,12 @@ class ChatActivity : Activity() {
             }
             return
         }
-            val allowed = setOf("kt", "java", "py", "kts", "gradle", "xml", "md", "json", "yml", "yaml", "toml", "txt", "properties")
-
-
-            }
-
-
-
-            return
-        } catch (_: IllegalArgumentException) {
-        }
-        val match = Regex("(?s)```([\\w+#.-]*)\\s*\\n(.*?)```").find(raw)
+        val match = Regex("(?s)\x60\x60\x60([\\w+#.-]*)\\s*\\n(.*?)\x60\x60\x60").find(raw)
         if (match == null) {
             Toast.makeText(this, "This reply has no fenced code block to save.", Toast.LENGTH_LONG).show()
             return
         }
-        val code = match.groupValues[2].trimEnd() + "\n"
+        val code = match.groupValues[2].trimEnd() + "\\n"
         val pathInput = EditText(this).apply {
             hint = "Repository-relative path, e.g. app/src/Main.kt"
             setTextColor(Color.WHITE)
