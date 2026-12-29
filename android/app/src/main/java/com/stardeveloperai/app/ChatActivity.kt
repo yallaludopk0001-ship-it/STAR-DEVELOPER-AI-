@@ -401,12 +401,12 @@ class ChatActivity : Activity() {
             }
             return
         }
-        val match = Regex("(?s)\x60\x60\x60([\\w+#.-]*)\\s*\\n(.*?)\x60\x60\x60").find(raw)
+        val match = Regex("(?s)```([\\w+#.-]*)\\s*\\n(.*?)```").find(raw)
         if (match == null) {
             Toast.makeText(this, "This reply has no fenced code block to save.", Toast.LENGTH_LONG).show()
             return
         }
-        val code = match.groupValues[2].trimEnd() + "\\n"
+        val code = match.groupValues[2].trimEnd() + "\n"
         val pathInput = EditText(this).apply {
             hint = "Repository-relative path, e.g. app/src/Main.kt"
             setTextColor(Color.WHITE)
