@@ -124,7 +124,8 @@ class ProjectTerminalActivity : Activity() {
             val args = parts.drop(1)
             when (parts[0].lowercase()) {
                 "help" -> appendLine("help                 Show commands\nbuild                Request a paired-worker Gradle debug APK build\ntest                 Request Android unit tests through the paired worker\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\ngit-status <folder>  Show local Git repository status\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nmv <src> <dest>      Move or rename item\ncp <src> <dest>      Copy file or folder\nclear                Clear screen\n\nShared app workspace is used by Terminal and Development Environment. No unrestricted system shell is executed.")
-                "build" -> requestRemoteGradleBuild()\n                "test" -> requestRemoteGradleUnitTests()
+                "build" -> requestRemoteGradleBuild()
+                "test" -> requestRemoteGradleUnitTests()
                 "git-status" -> {
                     val name = args.firstOrNull()
                     if (name.isNullOrBlank()) {
