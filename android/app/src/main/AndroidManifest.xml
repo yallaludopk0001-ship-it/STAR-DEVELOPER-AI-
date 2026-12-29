@@ -11,6 +11,9 @@
         <activity android:name=".DevEnvironmentActivity" android:exported="false" />
         <activity android:name=".GitHubRepositorySessionActivity" android:exported="false" />
         <activity android:name=".ProjectFileBrowserActivity" android:exported="false" />
+        <activity android:name=".DevEnvironmentActivity" android:exported="false" />
+        <activity android:name=".GitHubRepositorySessionActivity" android:exported="false" />
+        <activity android:name=".ProjectFileBrowserActivity" android:exported="false" />
         <activity android:name=".ChatActivity" android:exported="false" />
         <activity android:name=".AIWorkspaceActivity" android:exported="false" />
         <activity android:name=".CodeEditorActivity" android:exported="false" />
