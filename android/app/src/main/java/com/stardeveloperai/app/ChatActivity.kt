@@ -187,6 +187,7 @@ class ChatActivity : Activity() {
                     "groq" -> "https://api.groq.com/openai/v1/chat/completions"
                     "openai" -> "https://api.openai.com/v1/chat/completions"
                     "deepseek" -> "https://api.deepseek.com/chat/completions"
+                    "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
                     "gemini" -> "https://generativelanguage.googleapis.com/v1beta/models/${ApiKeyStore.model(this@ChatActivity, provider)}:streamGenerateContent?alt=sse"
                     else -> backendUrl() + "/api/v1/chat/stream"
                 }
@@ -199,6 +200,10 @@ class ChatActivity : Activity() {
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     if (direct && provider == "gemini") setRequestProperty("x-goog-api-key", key)
                     else if (direct) setRequestProperty("Authorization", "Bearer $key")
+                    if (direct && provider == "openrouter") {
+                        setRequestProperty("HTTP-Referer", "https://github.com/yallaludopk0001-ship-it/STAR-DEVELOPER-AI-")
+                        setRequestProperty("X-Title", "STAR DEVELOPER AI")
+                    }
                 }
                 val model = if (direct) ApiKeyStore.model(this@ChatActivity, provider) else ""
                 val request = when {
