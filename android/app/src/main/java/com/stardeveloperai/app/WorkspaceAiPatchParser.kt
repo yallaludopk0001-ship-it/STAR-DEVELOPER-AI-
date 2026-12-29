@@ -21,7 +21,7 @@ internal object WorkspaceAiPatchParser {
         require(maxFiles in 1..12)
         val changes = blockPattern.findAll(answer).map { match ->
             val body = match.groupValues[1]
-            val firstLineEnd = body.indexOf('\\n')
+            val firstLineEnd = body.indexOf('\n')
             require(firstLineEnd > 0) { "Each star-file block must start with 'path: relative/file'" }
             val header = body.substring(0, firstLineEnd).trim()
             require(header.startsWith("path:", ignoreCase = true)) {
@@ -29,7 +29,7 @@ internal object WorkspaceAiPatchParser {
             }
             val path = header.substringAfter(':').trim()
             require(path.isNotBlank()) { "A file path is missing in a star-file block" }
-            Change(path, body.substring(firstLineEnd + 1).trimEnd() + "\\n")
+            Change(path, body.substring(firstLineEnd + 1).trimEnd() + "\n")
         }.toList()
         require(changes.isNotEmpty()) { "No multi-file blocks found. Ask the AI to return star-file blocks." }
         require(changes.size <= maxFiles) { "The AI proposed more than $maxFiles files; split the task into smaller changes." }
