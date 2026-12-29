@@ -156,6 +156,9 @@ class MainActivity : Activity() {
         quickActions.addView(workspaceTile("◷", "Chat sessions", "Saved successfully.", Color.rgb(113, 75, 151)) {
             showChatHistory()
         }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
+        quickActions.addView(workspaceTile("✧", "SubQ Savant", "Free Puter AI access · 1.5", Color.rgb(91, 65, 171)) {
+            startActivity(Intent(this, PuterSavantActivity::class.java))
+        }, LinearLayout.LayoutParams(dp(166), dp(64)).apply { rightMargin = dp(8) })
 
         val quickScroll = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
