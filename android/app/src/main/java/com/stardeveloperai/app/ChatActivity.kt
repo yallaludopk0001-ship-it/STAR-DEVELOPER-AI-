@@ -454,7 +454,7 @@ class ChatActivity : Activity() {
             setTextColor(Color.rgb(225, 231, 247))
             setPadding(dp(12), dp(12), dp(12), dp(12))
             typeface = Typeface.MONOSPACE
-            textIsSelectable = true
+            isTextSelectable = true
         })
         AlertDialog.Builder(this)
             .setTitle("Review ${proposals.size} file changes")
@@ -505,7 +505,7 @@ class ChatActivity : Activity() {
                 setTextColor(Color.rgb(225, 231, 247))
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 typeface = Typeface.MONOSPACE
-                textIsSelectable = true
+                isTextSelectable = true
             })
             AlertDialog.Builder(this)
                 .setTitle("Review file change")
