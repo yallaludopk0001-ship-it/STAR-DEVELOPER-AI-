@@ -34,6 +34,9 @@ class GitHubRepositorySessionActivity : Activity() {
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
     private lateinit var headline: TextView
+    private lateinit var allButton: Button
+    private lateinit var clonedButton: Button
+    private var showClonedOnly = false
     private var repositories = JSONArray()
     private var loading = false
 
@@ -67,6 +70,31 @@ class GitHubRepositorySessionActivity : Activity() {
             background = rounded(panel, 12)
         }
         root.addView(search, lp(bottom = 8))
+        val filters = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        allButton = Button(this).apply {
+            text = "ALL REPOSITORIES"
+            isAllCaps = false
+            setOnClickListener {
+                showClonedOnly = false
+                updateFilterButtons()
+                renderRepositories()
+            }
+        }
+        clonedButton = Button(this).apply {
+            text = "CLONED"
+            isAllCaps = false
+            setOnClickListener {
+                showClonedOnly = true
+                updateFilterButtons()
+                renderRepositories()
+            }
+        }
+        filters.addView(allButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
+        filters.addView(clonedButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(5) })
+        root.addView(filters, lp(bottom = 8))
         headline = TextView(this).apply {
             text = "Loading repositories..."
             textSize = 12f
@@ -93,6 +121,7 @@ class GitHubRepositorySessionActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { leftMargin = dp(6) })
         root.addView(actions, lp(top = 8))
         setContentView(root)
+        updateFilterButtons()
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { renderRepositories() }
@@ -153,6 +182,9 @@ class GitHubRepositorySessionActivity : Activity() {
             val description = repo.optString("description", "").orEmpty()
             val branch = repo.optString("default_branch", "main")
             val privateRepo = repo.optBoolean("private", false)
+            val folderName = fullName.substringAfter('/').replace(Regex("[^A-Za-z0-9._-]"), "-")
+            val cloned = isClonedRepository(folderName)
+            if (showClonedOnly && !cloned) continue
             if (!fullName.lowercase().contains(query) && !description.lowercase().contains(query)) continue
             shown++
             val card = LinearLayout(this).apply {
@@ -170,7 +202,7 @@ class GitHubRepositorySessionActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
             })
             card.addView(TextView(this).apply {
-                text = (if (privateRepo) "Private" else "Public") + "  •  Default branch: " + branch
+                text = (if (privateRepo) "Private" else "Public") + "  •  Default branch: " + branch + if (cloned) "  •  CLONED" else ""
                 textSize = 12f
                 setTextColor(muted)
             })
@@ -182,13 +214,30 @@ class GitHubRepositorySessionActivity : Activity() {
             })
             list.addView(card, lp(bottom = 8))
         }
-        headline.text = if (query.isBlank()) "$shown repositories loaded" else "$shown matching repositories"
+        headline.text = if (showClonedOnly) "$shown cloned repositories" else if (query.isBlank()) "$shown repositories loaded" else "$shown matching repositories"
         if (shown == 0) list.addView(TextView(this).apply {
-            text = if (repositories.length() == 0) "No repositories were returned for this account." else "No matching repositories. Try another search."
+            text = if (showClonedOnly) "No cloned repositories found in this app workspace." else if (repositories.length() == 0) "No repositories were returned for this account." else "No matching repositories. Try another search."
             textSize = 13f
             setTextColor(muted)
             setPadding(dp(10), dp(18), dp(10), dp(18))
         })
+    }
+
+    private fun isClonedRepository(folderName: String): Boolean {
+        return try {
+            GitWorkspace.status(File(filesDir, "star-runtime/workspace"), folderName)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun updateFilterButtons() {
+        if (!::allButton.isInitialized || !::clonedButton.isInitialized) return
+        allButton.isEnabled = showClonedOnly
+        clonedButton.isEnabled = !showClonedOnly
+        allButton.alpha = if (showClonedOnly) 0.75f else 1f
+        clonedButton.alpha = if (showClonedOnly) 1f else 0.75f
     }
 
     private fun showRepository(repo: org.json.JSONObject) {
