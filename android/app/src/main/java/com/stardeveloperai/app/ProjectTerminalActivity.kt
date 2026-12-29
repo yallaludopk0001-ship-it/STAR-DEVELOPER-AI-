@@ -3,6 +3,8 @@ package com.stardeveloperai.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -65,11 +67,15 @@ class ProjectTerminalActivity : Activity() {
         val scroll = ScrollView(this).apply {
             setBackground(rounded(panel, 12))
             isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = ScrollView.OVER_SCROLL_IF_CONTENT_SCROLLS
+            isSmoothScrollingEnabled = true
         }
         output = TextView(this).apply {
             textSize = 13f
             typeface = Typeface.MONOSPACE
             setTextColor(green)
+            setTextIsSelectable(true)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             text = "STAR TERMINAL  /  SAFE MODE\n────────────────────────\nWelcome to STAR Developer Studio.\nType help to see available commands.\n\n"
         }
@@ -93,11 +99,21 @@ class ProjectTerminalActivity : Activity() {
             setOnClickListener { runCommand() }
         }, LinearLayout.LayoutParams(0, dp(46), 1f))
         buttons.addView(Button(this).apply {
+            text = "COPY OUTPUT"
+            setTextColor(Color.WHITE)
+            setBackground(rounded(Color.rgb(48, 91, 125), 11))
+            setOnClickListener {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("STAR Terminal output", output.text))
+                android.widget.Toast.makeText(this@ProjectTerminalActivity, "Terminal output copied", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        buttons.addView(Button(this).apply {
             text = "CLEAR"
             setTextColor(Color.WHITE)
             setBackground(rounded(Color.rgb(42, 51, 78), 11))
             setOnClickListener { output.text = ""; appendLine("Terminal cleared.") }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
         root.addView(buttons, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         setContentView(root)
         val relative = intent.getStringExtra("project_relative_dir")
@@ -431,8 +447,10 @@ class ProjectTerminalActivity : Activity() {
     }
 
     private fun appendLine(value: String) {
+        val scroll = output.parent as? ScrollView
+        val wasAtBottom = scroll == null || scroll.scrollY + scroll.height >= output.height - dp(24)
         output.append(value + "\n")
-        (output.parent as? ScrollView)?.post { (output.parent as ScrollView).fullScroll(ScrollView.FOCUS_DOWN) }
+        if (wasAtBottom) scroll?.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
