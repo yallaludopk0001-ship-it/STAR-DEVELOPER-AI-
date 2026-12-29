@@ -69,6 +69,14 @@ internal class WorkspaceAiTools(
         return Proposal(relative(file), newContent, previous)
     }
 
+    /** Creates a validated set of proposals without changing any file. */
+    fun proposeWrites(changes: List<Pair<String, String>>): List<Proposal> {
+        require(changes.isNotEmpty() && changes.size <= 12) { "A change set must contain 1 to 12 files" }
+        val normalized = changes.map { (path, content) -> proposeWrite(path, content) }
+        require(normalized.map { it.path }.distinct().size == normalized.size) { "Duplicate file paths in change set" }
+        return normalized
+    }
+
     /** Applies a previously reviewed proposal, refusing if the file changed since proposal creation. */
     fun applyProposal(proposal: Proposal) {
         val file = resolve(proposal.path)
