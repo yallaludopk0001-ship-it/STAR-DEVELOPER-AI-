@@ -20,7 +20,7 @@ object ApiKeyStore {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
     fun save(context: Context, provider: String, value: String) {
-        require(provider in listOf("groq", "openai", "deepseek", "gemini", "github"))
+        require(provider in listOf("groq", "openai", "deepseek", "gemini", "openrouter", "github"))
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
@@ -60,7 +60,7 @@ object ApiKeyStore {
         editor.apply()
     }
 
-    private val aiProviders = listOf("groq", "openai", "deepseek", "gemini")
+    private val aiProviders = listOf("groq", "openai", "deepseek", "gemini", "openrouter")
 
     fun savedProviders(context: Context): List<String> =
         aiProviders.filter { get(context, it).isNotBlank() }
@@ -95,7 +95,8 @@ object ApiKeyStore {
             "groq" to "openai/gpt-oss-120b",
             "openai" to "gpt-4o-mini",
             "deepseek" to "deepseek-chat",
-            "gemini" to "gemini-4-hydrogen"
+            "gemini" to "gemini-4-hydrogen",
+            "openrouter" to "openrouter/free"
         )
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString("model_$provider", defaults[provider]) ?: defaults[provider].orEmpty()
