@@ -922,7 +922,7 @@ class MainActivity : Activity() {
 
     private fun showDeveloperWorkerControls() {
         val details = TextView(this).apply {
-            text = "Worker connection: NOT VERIFIED\\n\\nStarting the worker only sends a launch request to Termux. It does not prove that the worker connected to the backend.\\n\\nFor tests/builds to work, Termux must have the STAR relay environment configured, the project folder and worker virtual environment present, and the worker process running.\\n\\nIf a task times out, check the Termux worker output for Relay connection errors, missing configuration, or project-path errors. Do not repeatedly queue the same build/test task while its status is unknown."
+            text = "Worker connection: UNKNOWN\\n\\nUse CHECK WORKER to verify the last authenticated poll received by the backend. Connected means the worker polled within the last 30 seconds. Starting the worker only requests a Termux launch; it does not prove a connection."
             setTextColor(muted)
             textSize = 13f
             setPadding(dp(18), dp(8), dp(18), dp(8))
@@ -931,11 +931,60 @@ class MainActivity : Activity() {
             .setTitle("Developer Worker")
             .setView(details)
             .setNegativeButton("Close", null)
-            .setPositiveButton("START PAIRED WORKER") { _, _ ->
-                TermuxBridge.startWorker(this)
-            }
-            .setNeutralButton("TEST BACKEND") { _, _ ->
-                checkBackendStatus()
+            .setPositiveButton("START PAIRED WORKER") { _, _ -> TermuxBridge.startWorker(this) }
+            .setNeutralButton("CHECK WORKER") { _, _ -> showWorkerStatusCheck() }
+            .show()
+    }
+
+    private fun showWorkerStatusCheck() {
+        val tokenInput = EditText(this).apply {
+            hint = "Remote Agent Admin Token"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Check paired worker")
+            .setMessage("Enter the backend Remote Agent Admin Token.")
+            .setView(tokenInput)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("CHECK") { _, _ ->
+                val token = tokenInput.text.toString().trim()
+                if (token.length < 32) {
+                    Toast.makeText(this, "Admin token must be at least 32 characters.", Toast.LENGTH_LONG).show()
+                } else networkExecutor.execute {
+                    try {
+                        val base = backendBaseUrl().trimEnd('/')
+                        val url = URL(base + "/api/v1/remote-agent/worker/status")
+                        val conn = (url.openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 10000
+                            readTimeout = 10000
+                            setRequestProperty("X-Remote-Agent-Admin-Token", token)
+                            setRequestProperty("Accept", "application/json")
+                        }
+                        val code = conn.responseCode
+                        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                        conn.disconnect()
+                        if (code !in 200..299) throw IllegalStateException("HTTP $code: " + raw.take(300))
+                        val data = JSONObject(raw)
+                        val connected = data.optBoolean("connected", false)
+                        val age = if (data.isNull("seconds_since_last_seen")) "never" else data.optInt("seconds_since_last_seen").toString() + " seconds ago"
+                        runOnUiThread {
+                            AlertDialog.Builder(this)
+                                .setTitle(if (connected) "Worker connected" else "Worker disconnected")
+                                .setMessage("Status: " + data.optString("status") + "\\nLast worker poll: " + age + "\\nConnection threshold: 30 seconds")
+                                .setPositiveButton("OK", null)
+                                .show()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            AlertDialog.Builder(this).setTitle("Worker status check failed")
+                                .setMessage(e.message ?: "Could not contact the backend.")
+                                .setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
             }
             .show()
     }
