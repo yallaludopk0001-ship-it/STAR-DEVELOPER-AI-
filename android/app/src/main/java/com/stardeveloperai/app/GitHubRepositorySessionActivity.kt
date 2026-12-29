@@ -62,7 +62,7 @@ class GitHubRepositorySessionActivity : Activity() {
             setHintTextColor(Color.rgb(130, 140, 175))
             setTextColor(Color.WHITE)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(13), dp(12), dp(13), dp(12))
             background = rounded(panel, 12)
         }
