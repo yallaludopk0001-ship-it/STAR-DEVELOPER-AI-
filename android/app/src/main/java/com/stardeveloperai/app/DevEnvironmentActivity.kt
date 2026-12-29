@@ -140,7 +140,7 @@ class DevEnvironmentActivity : Activity() {
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = rounded(Color.rgb(39, 47, 78), 12)
-            setOnClickListener { checkRepositoryStatus() }
+            setOnClickListener { startActivity(android.content.Intent(this@DevEnvironmentActivity, GitHubRepositorySessionActivity::class.java)) }
         }
         content.addView(statusButton, margin(bottom = 14))
 
