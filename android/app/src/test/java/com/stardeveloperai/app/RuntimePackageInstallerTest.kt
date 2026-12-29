@@ -69,7 +69,7 @@ class RuntimePackageInstallerTest {
 
     @Test
     fun rejectsDuplicateArchivePaths() {
-        val zip = archive("tool.txt" to "first", "tool.txt" to "second")
+        val zip = archive("tool.txt" to "first", "./tool.txt" to "second")
         val target = createTempDir(prefix = "star-runtime-target")
         try {
             assertThrows(IllegalStateException::class.java) {
