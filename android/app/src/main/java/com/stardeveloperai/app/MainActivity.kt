@@ -344,7 +344,7 @@ class MainActivity : Activity() {
         val labels = arrayOf(
             "AI Workspace", "Compare AI", "AI Code Editor", "Terminal",
             "Bug Fixer", "Project Memory", "Chat History", "File Analyzer",
-            "Analyze Image", "Export Project ZIP", "Backend Settings", "STAR CONNECT",\n            "Manage AI Provider Keys", "Select AI Provider / Model"
+            "Analyze Image", "Export Project ZIP", "Backend Settings", "STAR CONNECT",\n            "Manage AI Provider Keys", "Select AI Provider / Model", "Paired Developer Worker"
         )
         AlertDialog.Builder(this).setTitle("STAR AI Tools")
             .setItems(labels) { _, which ->
@@ -360,7 +360,7 @@ class MainActivity : Activity() {
                     8 -> chooseImageToAnalyze()
                     9 -> exportProject()
                     10 -> showBackendSettings()
-                    11 -> startActivity(Intent(this, StarConnectActivity::class.java))\n                    12 -> showApiKeySettings()\n                    13 -> showActiveProviderSelector()
+                    11 -> startActivity(Intent(this, StarConnectActivity::class.java))\n                    12 -> showApiKeySettings()\n                    13 -> showActiveProviderSelector()\n                    14 -> showDeveloperWorkerControls()
                 }
             }.show()
     }
@@ -757,6 +757,555 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun showDeveloperWorkerControls() {
+        val details = TextView(this).apply {
+            text = "Worker connection: UNKNOWN\\n\\nUse CHECK WORKER to verify the last authenticated poll received by the backend. Connected means the worker polled within the last 30 seconds. Starting the worker only requests a Termux launch; it does not prove a connection."
+            setTextColor(muted)
+            textSize = 13f
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Developer Worker")
+            .setView(details)
+            .setNegativeButton("Close", null)
+            .setPositiveButton("START PAIRED WORKER") { _, _ -> TermuxBridge.startWorker(this) }
+            .setNeutralButton("CHECK WORKER") { _, _ -> showWorkerStatusCheck() }
+            .show()
+    }
+
+    private fun showWorkerStatusCheck() {
+        val tokenInput = EditText(this).apply {
+            hint = "Remote Agent Admin Token"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Check paired worker")
+            .setMessage("Enter the backend Remote Agent Admin Token.")
+            .setView(tokenInput)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("CHECK") { _, _ ->
+                val token = tokenInput.text.toString().trim()
+                if (token.length < 32) {
+                    Toast.makeText(this, "Admin token must be at least 32 characters.", Toast.LENGTH_LONG).show()
+                } else networkExecutor.execute {
+                    try {
+                        val base = backendBaseUrl().trimEnd('/')
+                        val url = URL(base + "/api/v1/remote-agent/worker/status")
+                        val conn = (url.openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 10000
+                            readTimeout = 10000
+                            setRequestProperty("X-Remote-Agent-Admin-Token", token)
+                            setRequestProperty("Accept", "application/json")
+                        }
+                        val code = conn.responseCode
+                        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                        conn.disconnect()
+                        if (code !in 200..299) throw IllegalStateException("HTTP $code: " + raw.take(300))
+                        val data = JSONObject(raw)
+                        val connected = data.optBoolean("connected", false)
+                        val age = if (data.isNull("seconds_since_last_seen")) "never" else data.optInt("seconds_since_last_seen").toString() + " seconds ago"
+                        runOnUiThread {
+                            AlertDialog.Builder(this)
+                                .setTitle(if (connected) "Worker connected" else "Worker disconnected")
+                                .setMessage("Status: " + data.optString("status") + "\\nLast worker poll: " + age + "\\nConnection threshold: 30 seconds")
+                                .setPositiveButton("OK", null)
+                                .show()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            AlertDialog.Builder(this).setTitle("Worker status check failed")
+                                .setMessage(e.message ?: "Could not contact the backend.")
+                                .setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun checkBackendStatus(baseUrl: String = backendBaseUrl()) {
+        networkExecutor.execute {
+            try {
+                val conn = (URL(baseUrl.removeSuffix("/") + "/health").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val code = conn.responseCode
+                val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val status = JSONObject(raw).optString("status", "unknown")
+                runOnUiThread {
+                    Toast.makeText(this, if (code == 200 && status == "healthy") "Backend is online" else "Backend status: " + status, Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Backend offline or unreachable: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun sectionLabel(value: String): TextView = TextView(this).apply {
+        text = value
+        textSize = 10f
+        letterSpacing = 0.65f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(muted)
+    }
+
+    private fun actionButton(label: String, value: String): Button = Button(this).apply {
+        text = label
+        textSize = 11f
+        isAllCaps = false
+        setTextColor(Color.rgb(220, 229, 248))
+        background = rounded(panel, 12)
+        setPadding(dp(4), 0, dp(4), 0)
+        setOnClickListener {
+            prompt.setText(value)
+            prompt.setSelection(prompt.text.length)
+            prompt.requestFocus()
+        }
+    }
+
+
+
+    private fun saveCurrentConversation() {
+        if (chatHistory.isEmpty()) return
+        val snapshot = JSONArray()
+        chatHistory.takeLast(100).forEach { snapshot.put(JSONObject(it.toString())) }
+        val title = chatHistory.firstOrNull { it.optString("role") == "user" }?.optString("content")?.take(80) ?: "New conversation"
+        val body = JSONObject().put("id", currentConversationId).put("title", title).put("messages", snapshot)
+        networkExecutor.execute {
+            try {
+                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/conversations").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "PUT"; connectTimeout = 10000; readTimeout = 20000; doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+                conn.responseCode
+                conn.disconnect()
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun showChatHistory() {
+        startActivity(Intent(this, ChatActivity::class.java).putExtra("open_sessions", true))
+    }
+
+    private fun deleteConversation(id: String) {
+        networkExecutor.execute {
+            try {
+                val conn = (URL(backendBaseUrl().removeSuffix("/") +
+                    "/api/v1/conversations/" + Uri.encode(id)).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                }
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP $code: $raw")
+                runOnUiThread {
+                    if (id == currentConversationId) {
+                        chatHistory.clear()
+                        messages.removeAllViews()
+                        currentConversationId = "chat-" + System.currentTimeMillis()
+                        val greeting = "Hello! I am STAR DEVELOPER AI. What software or code would you like to build?"
+                        addMessage("assistant", greeting)
+                        chatHistory.add(JSONObject().put("role", "assistant").put("content", greeting))
+                        latestAssistantResponse = greeting
+                    }
+                    Toast.makeText(this, "Conversation deleted", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Delete failed: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun compareAiResponses() {
+        if (chatHistory.none { it.optString("role") == "user" }) {
+            Toast.makeText(this, "Please send a message in Chat first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val request = JSONObject()
+            .put("task_type", "coding")
+            .put("max_tokens", 2048)
+            .put("messages", JSONArray(chatHistory.map { JSONObject(it.toString()) }))
+        Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
+        apiPost("/api/v1/chat/compare", request) { result ->
+            val results = result.optJSONArray("results") ?: JSONArray()
+            if (results.length() == 0) {
+                addMessage("assistant", "No items available.")
+                return@apiPost
+            }
+            val report = (0 until results.length()).joinToString("\n\n") { index ->
+                val item = results.getJSONObject(index)
+                val provider = item.optString("provider",
+                    item.optString("requested_provider", "AI"))
+                val answer = item.optString("response")
+                if (answer.isNotBlank()) "【$provider】\n$answer"
+                else "Please try again." + item.optString("error", "No response")
+            }
+            latestAssistantResponse = report
+            addMessage("assistant", "AI PROVIDER COMPARISON\n\n$report")
+        }
+    }
+
+    private fun loadConversation(id: String) {
+        networkExecutor.execute {
+            try {
+                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/conversations/" + Uri.encode(id)).openConnection() as HttpURLConnection)
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP " + code)
+                val loaded = JSONObject(raw).optJSONArray("messages") ?: JSONArray()
+                runOnUiThread {
+                    chatHistory.clear()
+                    messages.removeAllViews()
+                    for (i in 0 until loaded.length()) {
+                        val msg = loaded.getJSONObject(i)
+                        val role = msg.optString("role")
+                        val content = msg.optString("content")
+                        if (role == "user" || role == "assistant") {
+                            chatHistory.add(JSONObject().put("role", role).put("content", content))
+                            addMessage(role, content)
+                        }
+                    }
+                    currentConversationId = id
+                    Toast.makeText(this, "Conversation loaded", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Could not load chat: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun chooseFileToAnalyze() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, filePickerRequest)
+    }
+
+    @Deprecated("Uses Android document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == filePickerRequest && resultCode == Activity.RESULT_OK) {
+            data?.data?.let { analyzeSelectedFile(it) }
+        } else if (requestCode == imagePickerRequest && resultCode == Activity.RESULT_OK) {
+            data?.data?.let { analyzeSelectedImage(it) }
+        } else if (requestCode == voiceRequest && resultCode == Activity.RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                val existing = prompt.text.toString()
+                val combined = if (existing.isBlank()) spoken else "$existing $spoken"
+                prompt.setText(combined)
+                prompt.setSelection(prompt.text.length)
+            }
+        }
+    }
+
+    private fun chooseImageToAnalyze() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        startActivityForResult(intent, imagePickerRequest)
+    }
+    private fun analyzeSelectedImage(uri: Uri) {        val question = prompt.text.toString().trim().ifBlank { "Describe the contents of this image in detail." }
+        networkExecutor.execute {
+            try {
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else "image"
+                } ?: "image"
+                val mime = contentResolver.getType(uri) ?: "image/jpeg"
+                val boundary = "----STARIMAGE" + System.currentTimeMillis()
+                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/images/analyze").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 180000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+                }
+                conn.outputStream.use { output ->
+                    fun write(value: String) { output.write(value.toByteArray(StandardCharsets.UTF_8)) }
+                    write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"question\"\r\n\r\n" + question + "\r\n")
+                    write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name.replace("\"", "") + "\"\r\nContent-Type: " + mime + "\r\n\r\n")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 5 * 1024 * 1024) throw IllegalArgumentException("Image must be 5 MB or smaller.")
+                            output.write(buffer, 0, count)
+                        }
+                    } ?: throw IllegalStateException("Image operation completed.")
+                    write("\r\n--" + boundary + "--\r\n")
+                }
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP " + code + ": " + raw)
+                val result = JSONObject(raw)
+                val answer = "Image operation completed." + name + ") — " + result.optString("provider") + "\n\n" + result.optString("analysis")
+                runOnUiThread {
+                    latestAssistantResponse = answer
+                    addMessage("assistant", answer)
+                    prompt.text.clear()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Image analysis failed: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun speakLatestAnswer() {
+        if (latestAssistantResponse.isBlank()) {
+            Toast.makeText(this, "No items available.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!ttsReady || textToSpeech == null) {
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_LONG).show()
+            return
+        }
+        textToSpeech?.speak(latestAssistantResponse, TextToSpeech.QUEUE_FLUSH, null, "star-ai-answer")
+    }
+
+    private fun startVoiceInput() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your question.")
+            }
+            startActivityForResult(intent, voiceRequest)
+        } catch (_: Exception) {
+            Toast.makeText(this, "This feature is not available.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun analyzeSelectedFile(uri: Uri) {
+        networkExecutor.execute {
+            try {
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else "upload.txt"
+                } ?: "upload.txt"
+                val boundary = "----STARAI" + System.currentTimeMillis()
+                val conn = (URL(backendBaseUrl().removeSuffix("/") + "/api/v1/files/analyze").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 15000; readTimeout = 180000; doOutput = true
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+                }
+                conn.outputStream.use { output ->
+                    fun write(value: String) { output.write(value.toByteArray(StandardCharsets.UTF_8)) }
+                    write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"question\"\r\n\r\nSummarize this file and identify important issues.\r\n")
+                    write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name.replace("\"", "") + "\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 5 * 1024 * 1024) throw IllegalArgumentException("File must be 5 MB or smaller")
+                            output.write(buffer, 0, count)
+                        }
+                    } ?: throw IllegalStateException("Cannot open selected file")
+                    write("\r\n--" + boundary + "--\r\n")
+                }
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP " + code + ": " + raw)
+                val result = JSONObject(raw)
+                runOnUiThread {
+                    latestAssistantResponse = "File analysis: " + name + "\n\n" + result.optString("analysis")
+                    addMessage("assistant", latestAssistantResponse)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "File analysis failed: " + e.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun toolButton(label: String, action: () -> Unit): Button = Button(this).apply {
+        text = label
+        textSize = 11f
+        isAllCaps = false
+        setTextColor(Color.rgb(220, 229, 248))
+        background = rounded(panel, 12)
+        setPadding(dp(8), 0, dp(8), 0)
+        layoutParams = LinearLayout.LayoutParams(-2, dp(42)).apply { rightMargin = dp(7) }
+        setOnClickListener { action() }
+    }
+
+    private fun inputDialog(title: String, hint: String, onSubmit: (String) -> Unit) {
+        val field = EditText(this).apply {
+            this.hint = hint
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minLines = 3
+            maxLines = 7
+            background = rounded(panel, 12)
+        }
+        val wrap = LinearLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(field, LinearLayout.LayoutParams(-1, -2))
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(wrap)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue") { _, _ ->
+                val value = field.text.toString().trim()
+                if (value.isNotEmpty()) onSubmit(value)
+            }.show()
+    }
+
+    private fun apiPost(path: String, body: JSONObject, onSuccess: (JSONObject) -> Unit) {
+        networkExecutor.execute {
+            try {
+                val base = backendBaseUrl().removeSuffix("/")
+                val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 180000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+                val status = conn.responseCode
+                val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+                val raw = stream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (status !in 200..299) throw IllegalStateException("HTTP $status: $raw")
+                val result = JSONObject(raw)
+                runOnUiThread { onSuccess(result) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Request failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    addMessage("assistant", "Backend error: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun showProjectBuilder() {
+        inputDialog("AI Project Builder", "Example: Build an expense tracker in Python.") { description ->
+            Toast.makeText(this, "Please try again.", Toast.LENGTH_SHORT).show()
+            apiPost("/api/v1/projects/generate", JSONObject()
+                .put("description", description).put("language", "python")
+                .put("project_id", "star-project")) { result ->
+                val files = result.optJSONObject("files")
+                if (files == null || files.length() == 0) {
+                    addMessage("assistant", "Please try again.")
+                    return@apiPost
+                }
+                latestProjectFiles = files
+                val names = files.keys().asSequence().toList().joinToString("\n")
+                addMessage("assistant", "Saved successfully.")
+                persistGeneratedProject(description, files) { savedDir ->
+                    latestProjectDirectory = savedDir
+                    addMessage("assistant", "Project files saved. You can now ask AI agents to prepare changes for review.")
+                    Toast.makeText(this, "Project saved in STARProjects/${savedDir.name}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun persistGeneratedProject(description: String, files: JSONObject, onSaved: (File) -> Unit) {
+        projectExecutor.execute {
+            var projectDir: File? = null
+            try {
+                if (files.length() > 500) throw IllegalArgumentException("Project contains more than 500 files.")
+                val root = File(filesDir, "STARProjects").apply { if (!exists() && !mkdirs()) error("Please try again.") }
+                val slug = description.lowercase()
+                    .replace(Regex("[^a-z0-9\\u0600-\\u06FF]+"), "-")
+                    .trim('-').take(36).ifBlank { "generated-project" }
+                var candidate = File(root, slug)
+                var suffix = 2
+                while (candidate.exists()) {
+                    candidate = File(root, "$slug-$suffix")
+                    suffix++
+                }
+                if (!candidate.mkdir()) throw IllegalStateException("Please try again.")
+                projectDir = candidate
+                var totalBytes = 0L
+                val rootCanonical = candidate.canonicalFile
+                val iterator = files.keys()
+                while (iterator.hasNext()) {
+                    val relative = iterator.next()
+                    if (relative.isBlank() || relative.startsWith("/") || relative.contains("\\") ||
+                        relative.split("/").any { it.isBlank() || it == "." || it == ".." }) {
+                        throw IllegalArgumentException("Please try again.")
+                    }
+                    val value = files.opt(relative)
+                    if (value !is String) throw IllegalArgumentException("File content is not text: $relative")
+                    val bytes = value.toByteArray(StandardCharsets.UTF_8)
+                    totalBytes += bytes.size
+                    if (bytes.size > 2 * 1024 * 1024 || totalBytes > 10L * 1024 * 1024) {
+                        throw IllegalArgumentException("Please try again.")
+                    }
+                    val target = File(candidate, relative)
+                    if (!ProjectPathGuard.isSafeChild(rootCanonical, target)) {
+                        throw SecurityException("Saved successfully.")
+                    }
+                    target.parentFile?.let { if (!it.exists() && !it.mkdirs()) error("Please try again.") }
+                    val temporary = File(target.parentFile, target.name + ".star-tmp")
+                    temporary.writeBytes(bytes)
+                    if (!temporary.renameTo(target)) {
+                        temporary.delete()
+                        throw IllegalStateException("Saved successfully.")
+                    }
+                }
+                runOnUiThread { onSaved(candidate) }
+            } catch (e: Exception) {
+                projectDir?.deleteRecursively()
+                runOnUiThread {
+                    addMessage("assistant", "Saved successfully.")
+                    Toast.makeText(this, "Project save failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun showBugFixer() {
+        inputDialog("AI Bug Fixer", "Code operation completed.") { input ->
+            val split = input.split("\nERROR:\n", limit = 2)
+            val code = split[0]
+            val error = if (split.size > 1) split[1] else "Please review and fix any bugs in this code."
+            apiPost("/api/v1/code/fix", JSONObject()
+                .put("language", "python").put("code", code).put("error", error)) { result ->
+                latestAssistantResponse = "Corrected code:\n" + result.optString("corrected_code")
+                addMessage("assistant", latestAssistantResponse)
+            }
+        }
+    }
+
+    private fun showAgents() {
+        val files = latestProjectFiles
+        if (files == null || files.length() == 0 || latestProjectDirectory?.isDirectory != true) {
+            Toast.makeText(this, "Generate a project first, then ask AI agents to modify it.", Toast.LENGTH_LONG).show()
+            return
+        }
+        inputDialog("AI Coding Agent", "Describe the feature or bug you want changed...") { task ->
+            Toast.makeText(this, "Preparing a reviewable code change...", Toast.LENGTH_SHORT).show()
+            apiPost("/api/v1/agents/changes/propose", JSONObject()
+                .put("task", task)
+                .put("files", JSONObject(files.toString()))) { result ->
+                val changes = result.optJSONArray("changes") ?: JSONArray()
+                if (changes.length() == 0) {
+                    Toast.makeText(this, "No code changes were proposed.", Toast.LENGTH_LONG).show()
+                    return@apiPost
+                }
+                showProjectChangeReview(task, changes, result.optString("provider", "AI"))
+            }
+        }
     }
 
     private fun showBackendSettings() {
