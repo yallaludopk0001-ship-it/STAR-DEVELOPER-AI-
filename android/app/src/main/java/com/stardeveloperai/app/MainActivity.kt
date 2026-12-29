@@ -868,6 +868,25 @@ class MainActivity : Activity() {
                 textSize = 11f
                 setPadding(0, dp(8), 0, 0)
             })
+            addView(TextView(this@MainActivity).apply {
+                text = "DEVELOPER WORKER"
+                setTextColor(Color.rgb(174, 151, 255))
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, dp(18), 0, dp(5))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Runs approved Android tests and builds on the paired Termux worker. Worker status is not verified until it returns a task result."
+                setTextColor(muted)
+                textSize = 11f
+                setPadding(0, 0, 0, dp(8))
+            })
+            addView(Button(this@MainActivity).apply {
+                text = "OPEN DEVELOPER WORKER CONTROLS"
+                isAllCaps = false
+                minHeight = dp(46)
+                setOnClickListener { showDeveloperWorkerControls() }
+            }, LinearLayout.LayoutParams(-1, -2))
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Backend Settings")
@@ -899,6 +918,26 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    private fun showDeveloperWorkerControls() {
+        val details = TextView(this).apply {
+            text = "Worker connection: NOT VERIFIED\\n\\nStarting the worker only sends a launch request to Termux. It does not prove that the worker connected to the backend.\\n\\nFor tests/builds to work, Termux must have the STAR relay environment configured, the project folder and worker virtual environment present, and the worker process running.\\n\\nIf a task times out, check the Termux worker output for Relay connection errors, missing configuration, or project-path errors. Do not repeatedly queue the same build/test task while its status is unknown."
+            setTextColor(muted)
+            textSize = 13f
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Developer Worker")
+            .setView(details)
+            .setNegativeButton("Close", null)
+            .setPositiveButton("START PAIRED WORKER") { _, _ ->
+                TermuxBridge.startWorker(this)
+            }
+            .setNeutralButton("TEST BACKEND") { _, _ ->
+                checkBackendStatus()
+            }
+            .show()
     }
 
     private fun checkBackendStatus(baseUrl: String = backendBaseUrl()) {
