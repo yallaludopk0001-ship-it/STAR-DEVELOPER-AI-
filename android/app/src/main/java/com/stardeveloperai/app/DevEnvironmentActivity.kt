@@ -148,7 +148,8 @@ class DevEnvironmentActivity : Activity() {
         content.addView(info(
             "Verified packages: " + RuntimeCatalog.verifiedPackages.size,
             RuntimeCatalog.summary(Build.SUPPORTED_ABIS, StatFs(filesDir.absolutePath).availableBytes)
-        ), margin(bottom = 12))
+        ), margin(bottom = 8))
+        content.addView(info("Android native component", NativeRuntime.status()), margin(bottom = 12))
 
         content.addView(section("Planned toolchain"), margin(bottom = 5))
         content.addView(info("Git and language runtimes", "Architecture-specific, checksum-verified packages installed on demand."), margin(bottom = 7))
