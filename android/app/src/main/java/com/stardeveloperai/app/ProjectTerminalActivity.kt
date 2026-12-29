@@ -29,7 +29,7 @@ class ProjectTerminalActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        rootDir = File(filesDir, "STARProjects").apply { if (!exists()) mkdirs() }
+        rootDir = File(filesDir, "star-runtime/workspace").apply { if (!exists()) mkdirs() }
         currentDir = rootDir
         window.statusBarColor = bg
         window.navigationBarColor = bg
@@ -39,13 +39,19 @@ class ProjectTerminalActivity : Activity() {
             setBackgroundColor(bg)
         }
         root.addView(TextView(this).apply {
-            text = "✦  PROJECT TERMINAL"
+            text = "✦  DEVELOPMENT TERMINAL"
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
         root.addView(Button(this).apply {
-            text = "CONNECT TERMUX"
+            text = "OPEN DEVELOPMENT ENVIRONMENT"
+            setTextColor(Color.WHITE)
+            setBackground(rounded(Color.rgb(76, 65, 145), 11))
+            setOnClickListener { startActivity(Intent(this@ProjectTerminalActivity, DevEnvironmentActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+        root.addView(Button(this).apply {
+            text = "CONNECT TERMUX (OPTIONAL)"
             setTextColor(Color.WHITE)
             setBackground(rounded(Color.rgb(38, 91, 145), 11))
             setOnClickListener { TermuxBridge.startWorker(this@ProjectTerminalActivity) }
@@ -117,11 +123,24 @@ class ProjectTerminalActivity : Activity() {
             if (parts.isEmpty()) return
             val args = parts.drop(1)
             when (parts[0].lowercase()) {
-                "help" -> appendLine("help                 Show commands\nbuild                Request a Termux Gradle debug APK build\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nmv <src> <dest>      Move or rename item\ncp <src> <dest>      Copy file or folder\nclear                Clear screen\n\nOnly STARProjects is accessible; no system shell is executed.")
+                "help" -> appendLine("help                 Show commands\nbuild                Request a Termux Gradle debug APK build\npwd                  Show current folder\nls                   List files\ntree                 Show files and folders\ncd <folder|..>       Change folder\ncat <file>           Read text file\nedit <file>          Open file in Code Editor\nmkdir <folder>       Create folder\ntouch <file>         Create empty file\nrm <name>            Delete file or empty folder\nmv <src> <dest>      Move or rename item\ncp <src> <dest>      Copy file or folder\nclear                Clear screen\n\nShared app workspace is used by Terminal and Development Environment. No unrestricted system shell is executed.")
                 "build" -> requestRemoteGradleBuild()
+                "git-status" -> {
+                    val name = args.firstOrNull()
+                    if (name.isNullOrBlank()) {
+                        appendLine("Usage: git-status <repository-folder>")
+                    } else {
+                        val result = GitWorkspace.status(rootDir, name)
+                        appendLine("Git repository: " + name)
+                        appendLine("Branch: " + (result.branch ?: "detached"))
+                        appendLine("Clean: " + result.clean)
+                        appendLine("Added: " + result.added + "  Changed: " + result.changed)
+                        appendLine("Removed: " + result.removed + "  Untracked: " + result.untracked)
+                    }
+                }
                 "pwd" -> {
                     val relative = currentDir!!.relativeTo(rootDir).path
-                    appendLine("/STARProjects" + if (relative.isBlank()) "" else "/$relative")
+                    appendLine("/workspace" + if (relative.isBlank()) "" else "/$relative")
                 }
                 "ls" -> {
                     val files = currentDir!!.listFiles()?.filter { isInside(it) }?.sortedBy { it.name.lowercase() } ?: emptyList()
