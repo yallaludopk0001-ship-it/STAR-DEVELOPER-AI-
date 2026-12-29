@@ -52,6 +52,7 @@ class ChatActivity : Activity() {
     private var conversationId = "chat-" + System.currentTimeMillis()
     private var waitingForReply = false
     private val voiceRequest = 7401
+    private var selectedProjectFolder: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +79,7 @@ class ChatActivity : Activity() {
         brand.addView(label("STAR DEVELOPER AI", 15f, Color.WHITE, true))
         brand.addView(label("AI CHAT  •  BUILD / CODE / INNOVATE", 8f, muted, false))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(button("▣", Color.rgb(35, 65, 75), 42) { chooseWorkspaceProject() })
         header.addView(button("◷", Color.rgb(37, 43, 70), 42) { showSessions() })
         header.addView(View(this), LinearLayout.LayoutParams(dp(7), 1))
         header.addView(button("＋", Color.rgb(48, 37, 83), 42) { newChat() })
@@ -170,6 +172,7 @@ class ChatActivity : Activity() {
         val containsUrdu = text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' }
         if (containsUrdu) requestMessages.add(JSONObject().put("role", "system").put("content",
             "You are STAR DEVELOPER AI. Always respond in clear, natural, professional English. Keep code and technical terms accurate."))
+        projectContextMessage()?.let { requestMessages.add(JSONObject().put("role", "system").put("content", it)) }
         history.takeLast(if (containsUrdu) 99 else 100).forEach { requestMessages.add(JSONObject(it.toString())) }
         // Keep a live assistant record so interrupted streams can be resumed from the last checkpoint.
         history.add(JSONObject().put("role", "assistant").put("content", "…"))
@@ -305,6 +308,68 @@ class ChatActivity : Activity() {
             } finally {
                 activeConnection?.disconnect()
             }
+        }
+    }
+
+
+    /** Select a locally cloned repository for bounded, read-only AI context. */
+    private fun chooseWorkspaceProject() {
+        val workspace = java.io.File(filesDir, "star-runtime/workspace")
+        val folders = workspace.listFiles()?.filter { folder ->
+            folder.isDirectory && java.io.File(folder, ".git").exists()
+        }?.sortedBy { it.name.lowercase() }.orEmpty()
+        if (folders.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("No cloned repositories")
+                .setMessage("Clone a GitHub repository into the app Workspace first.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val labels = (listOf("No project context") + folders.map { it.name }).toTypedArray()
+        val selected = selectedProjectFolder?.let { folder -> folders.indexOfFirst { it.name == folder } + 1 } ?: 0
+        AlertDialog.Builder(this).setTitle("Choose Workspace project")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                selectedProjectFolder = if (which == 0) null else folders[which - 1].name
+                dialog.dismiss()
+                Toast.makeText(this,
+                    selectedProjectFolder?.let { "Project context: $it" } ?: "Project context cleared",
+                    Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("CANCEL", null).show()
+    }
+
+    /**
+     * Adds a small, bounded snapshot of text source files to the model request.
+     * This is read-only: the model cannot write files through this context.
+     */
+    private fun projectContextMessage(): String? {
+        val folder = selectedProjectFolder ?: return null
+        return try {
+            val workspace = java.io.File(filesDir, "star-runtime/workspace")
+            val tools = WorkspaceAiTools(workspace, folder)
+            val allowed = setOf("kt", "java", "py", "kts", "gradle", "xml", "md", "json", "yml", "yaml", "toml")
+            val entries = tools.listFiles(250).filter { !it.directory && it.path.substringAfterLast('.', "").lowercase() in allowed }
+            val output = StringBuilder()
+            output.append("The user selected the locally cloned repository '").append(folder).append("'. ")
+                .append("Use the following read-only project snapshot as context. Do not claim to have changed files; ")
+                .append("this chat integration currently provides read-only context only.\n")
+            var included = 0
+            for (entry in entries) {
+                if (included >= 8 || output.length >= 24000) break
+                try {
+                    val text = tools.readFile(entry.path, 24 * 1024)
+                    if (text.isNotBlank() && !text.contains('\u0000')) {
+                        val remaining = 24000 - output.length
+                        if (remaining <= 500) break
+                        output.append("\n--- FILE: ").append(entry.path).append(" ---\n")
+                            .append(text.take(remaining.coerceAtMost(12000))).append("\n")
+                        included++
+                    }
+                } catch (_: Exception) { /* Skip unreadable, oversized, or binary files. */ }
+            }
+            if (included == 0) output.append("\nNo eligible text source files could be read.")
+            output.toString()
+        } catch (error: Exception) {
+            "The selected Workspace project '$folder' could not be read: ${error.message}"
         }
     }
 
