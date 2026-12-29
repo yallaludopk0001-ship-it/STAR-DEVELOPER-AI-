@@ -6,6 +6,7 @@ on:
     branches:
       - fix/ai-engine-provider-routing
       - feature/star-connect-legacy-app
+      - recovery/v1.10-preserve-and-integrate
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"
