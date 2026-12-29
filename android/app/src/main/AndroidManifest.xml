@@ -16,6 +16,7 @@
         <activity android:name=".ProjectFilesActivity" android:exported="false" />
         <activity android:name=".ProjectTerminalActivity" android:exported="false" />
         <activity android:name=".DevEnvironmentActivity" android:exported="false" />
+        <activity android:name=".GitHubRepositorySessionActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
